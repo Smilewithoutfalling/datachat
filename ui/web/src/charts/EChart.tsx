@@ -14,7 +14,10 @@
 import { IconChevronDown, IconDownload } from "../views/icons";
 import { ThemePicker } from "../views/ThemePicker";
 import { init } from "echarts/core";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+
+// 原型：Flint 字段编辑按需加载，不进首屏包。
+const FlintEditor = lazy(() => import("./FlintEditor"));
 import { download, exportPng } from "./exportPng";
 import { getPngSaver } from "./pngSaver";
 import { safeFilename } from "./filename";
@@ -59,6 +62,7 @@ export function placeCard(controls: DOMRect, area: { top: number; bottom: number
 
 /** editKey：层 1 改动的存储键（<message_id>:<图序号>）；没有就不持久化（直播中的回合还没有 message id 时也能改，只是不存）。 */
 export function EChart({ spec, editKey }: { spec: ChartSpec; editKey?: string }) {
+  const [flintOpen, setFlintOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const inst = useRef<ReturnType<typeof init> | null>(null);
   const theme = useSyncExternalStore(subscribeChartTheme, getChartTheme);
@@ -280,6 +284,8 @@ export function EChart({ spec, editKey }: { spec: ChartSpec; editKey?: string })
           <ThemePicker />
           <button type="button" className={`marks-toggle${marksOpen ? " on" : ""}`} aria-expanded={marksOpen}
             onClick={() => setMarksOpen(!marksOpen)}>标记<IconChevronDown size={9} /></button>
+          <button type="button" className={`marks-toggle${flintOpen ? " on" : ""}`} aria-expanded={flintOpen}
+            onClick={() => setFlintOpen(!flintOpen)}>字段编辑（试验）</button>
           {zoomOn && <span className="chart-hint">Shift + 滚轮缩放，拖动平移，双击空白处还原</span>}
           <span className="chart-export">
             <button type="button" onClick={onExport}><IconDownload size={11} />导出 PNG</button>
@@ -302,6 +308,7 @@ export function EChart({ spec, editKey }: { spec: ChartSpec; editKey?: string })
           )}
         </div>
       )}
+      {flintOpen && <Suspense fallback={<div className="hint small">正在加载 Flint…</div>}><FlintEditor spec={spec} theme={theme} /></Suspense>}
     </div>
   );
 }
