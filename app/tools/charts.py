@@ -219,6 +219,33 @@ def _col_type(s: pd.Series) -> str:
     return "Quantity" if _is_numeric(s) else "Category"
 
 
+def _table_values(s: pd.Series, t: str) -> list:
+    """一列 → JSON 值列表，语义同 _num / _label，但按列批量做：tolist 一次拿到 Python 值，快路径只做类型判断。"""
+    vals = s.tolist()
+    if t == "Quantity":
+        out = []
+        for v in vals:
+            tv = type(v)
+            if tv is int:
+                out.append(v)
+            elif tv is float:
+                out.append(v if math.isfinite(v) else None)
+            else:
+                try:
+                    out.append(_num(v))
+                except ChartError:
+                    out.append(None)
+        return out
+    out = []
+    for v in vals:
+        if type(v) is str:
+            out.append(_display_str(_clean_str(v, CATEGORY_MAX)))
+        else:
+            lab = _label(v)
+            out.append(None if lab is None else _display_str(lab))
+    return out
+
+
 def _table(frame: pd.DataFrame, index_x: pd.Series | None, used: list) -> dict:
     """出图用的 df → {columns: [{name, type}], rows: [[...]], truncated}。
     - 列顺序：出图用到的列（x、y、series）排最前，保证截列时不会被截掉（审查 M2）；其余列按 df 顺序补到 TABLE_MAX_COLS。
@@ -227,14 +254,14 @@ def _table(frame: pd.DataFrame, index_x: pd.Series | None, used: list) -> dict:
     - 上限：列数、单元格数、序列化字节数（TABLE_MAX_BYTES，审查 M4）三道，超了截行 / 截列并标 truncated。"""
     cols = []
     if index_x is not None:
-        cols.append((index_x.name if index_x.name is not None else "类别", index_x.reset_index(drop=True)))
+        cols.append((index_x.name if index_x.name is not None else "类别", index_x))
     order = [c for c in used if c in frame.columns] + [c for c in frame.columns if c not in used]
     seen_src = set()
     for c in order:
         if c in seen_src:
             continue
         seen_src.add(c)
-        cols.append((c, frame[c].reset_index(drop=True)))
+        cols.append((c, frame[c]))   # 不 reset_index：后面只按位置取前 cap 行
     total_cols = len(cols)
     cols = cols[:TABLE_MAX_COLS]
     names, seen = [], set()
@@ -247,21 +274,15 @@ def _table(frame: pd.DataFrame, index_x: pd.Series | None, used: list) -> dict:
     types = [_col_type(s) for _, s in cols]
     cap = max(1, TABLE_MAX_CELLS // max(1, len(cols)))
     nrows = len(frame)
+    # 性能（S 11-30：整张表，但要省 CPU / 内存）：先只取前 cap 行，再按列整体转成 Python 值；
+    # 不逐格 iloc（原来 5000 格约 100 ms，大头在 iloc）。截行之前不拷贝整列。
+    head = [s.iloc[:cap] for _, s in cols]
+    data = [_table_values(h, t) for h, t in zip(head, types)]
     rows = []
     size = 0
-    for i in range(min(nrows, cap)):
-        row = []
-        for (_, s), t in zip(cols, types):
-            v = s.iloc[i]
-            if t == "Quantity":
-                try:
-                    row.append(_num(v))
-                except ChartError:
-                    row.append(None)
-            else:
-                lab = _label(v)
-                row.append(None if lab is None else _display_str(lab))
-        size += len(json.dumps(row, ensure_ascii=False).encode("utf-8")) + 1
+    for row in zip(*data):
+        row = list(row)
+        size += len(json.dumps(row, ensure_ascii=False).encode("utf-8")) + 1   # 逐行精确累计（最多 cap 行）；+1 是行间逗号
         if size > TABLE_MAX_BYTES:
             break
         rows.append(row)
@@ -272,6 +293,7 @@ def _table(frame: pd.DataFrame, index_x: pd.Series | None, used: list) -> dict:
     }
 
 
+_UNSAFE_RE = re.compile("[" + re.escape("".join(DISPLAY_UNSAFE)) + "]")
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([+-]\d{2}:\d{2}|Z)?)?$")
 
 
@@ -320,11 +342,13 @@ def _check_table(t, problems):
             if ty == "Quantity":
                 ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
             else:
-                ok = isinstance(v, str) and len(v) <= CATEGORY_MAX and not _CTRL.search(v) and (ty != "DateTime" or bool(_ISO_DATE.match(v)))
+                ok = (isinstance(v, str) and len(v) <= CATEGORY_MAX and not _CTRL.search(v) and not _UNSAFE_RE.search(v)
+                      and (ty != "DateTime" or bool(_ISO_DATE.match(v))))
             if not ok:
-                problems.append(f"table 单元格与列类型 {ty} 不符或超长 / 含控制字符")
+                problems.append(f"table 单元格与列类型 {ty} 不符、超长或含控制 / 渲染不安全字符")
                 return
-    _check_strings(t, ["table"], problems)
+    # 单元格的渲染不安全字符已在上面逐格查过（一个正则，比 _check_strings 递归整棵 rows 省一半时间）；列名另查
+    _check_strings(cols, ["table", "columns"], problems)
 
 
 # ------------------------------------------------------------------ builder
@@ -360,12 +384,12 @@ def build_option(kind, df, *, x=None, y=None, series=None, title=None) -> dict:
     x_kind = "value" if kind == "scatter" else _x_kind(xs)
     spec = {"v": SPEC_VERSION, "kind": kind, "truncated": truncated, "x_kind": x_kind, "option": _display_safe(option)}
     used = [c for c in ([x] + list(ys) + [series_col]) if c is not None]
+    problems = validate_spec(spec)     # 先校验不带 table 的 spec（table 只查一遍，见下）
     table = _table(frame, xs if x is None else None, used)
     table_problems: list[str] = []
     _check_table(table, table_problems)
     if not table_problems:              # table 是附加信息：自检不过就不带，图照出（不让字段编辑拖垮出图）
         spec["table"] = table
-    problems = validate_spec(spec)
     if problems:                                  # builder 自身的 bug 也不能放出去
         raise ChartBugError("图表未通过校验：" + "；".join(problems[:3]))
     return spec

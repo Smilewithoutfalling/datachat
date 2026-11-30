@@ -121,7 +121,7 @@ tests/test_charts.py 里的 HTML 用例同样只证明载荷能原样到达前�
 
 ### 2.3a 原型：图表 spec.table 与 Flint 字段编辑（proto/flint-edit，未合入 master）
 
-- **新增数据面**：`build_option` 在 spec 上加可选的 `table`，内容是模型传给 `chart()` 的那张 df（不是聚合后的系列），随消息落库；会话导出 HTML 不读它。这是新的落盘内容：和图无关的列（可能含个人信息）也会进库。目前的收口是列数 ≤20（出图用到的 x / y / series 列排最前，截列不会截掉它们）、单元格 ≤5000、序列化 ≤256 KB / 张（每次执行最多 4 张）。**是否只带出图用到的列，待 S 定**。
+- **新增数据面**：`build_option` 在 spec 上加可选的 `table`，内容是模型传给 `chart()` 的那张 df（不是聚合后的系列），随消息落库，只存在 done 的 result.charts 里一份（exec 事件里的图去掉 table，不重复落库和推流）；会话导出 HTML 不读它。这是新的落盘内容：和图无关的列（可能含个人信息）也会进库。目前的收口是列数 ≤20（出图用到的 x / y / series 列排最前，截列不会截掉它们）、单元格 ≤5000、序列化 ≤256 KB / 张（每次执行最多 4 张）。S 11-30 定：保留整张表（受上述上限约束），但要压低 CPU / 内存开销。
 - **闸门**：`_check_table` 与 option 闸门对齐——结构、三道上限、列名非空不重复、字符串 ≤200 且无 `_CTRL` 控制字符、无 `DISPLAY_UNSAFE`、单元格类型与列类型一致、DateTime 为 ISO 日期。builder 自检不过时不带 table、图照出；重放路径由 `validate_spec` 拒绝。测试：`tests/test_charts.py` 的 table 用例。
 - **渲染**：Flint（flint-chart 1.1.1，精确锁版本）生成的 ECharts option 里有 tooltip / 轴标签的 formatter **函数**，会把列名、类目值拼成 HTML（审查 H1，已在 node 复现）；饼图标签还有 `{b}: {d}%` 模板。`FlintEditor.buildOption` 先 JSON 往返去掉所有函数和 `_` 开头的内部字段，再走和 `prepare` 同一个 `cleanup`（删 BANNED_KEYS、删顶层 color、tooltip 强制 richText）。屏幕和导出 PNG 用同一份结果。测试：`FlintEditor.test.ts`「注入（审查 H1）」，7 种图型 × 数值标签开关，P1–P7 当列名和类目值。**浏览器里的 f3-inject 式 e2e 还没有覆盖 Flint 路径。**
 - **入口**：「字段编辑（试验）」默认不显示，`localStorage["datachat.flint"] = "1"` 才出现。
