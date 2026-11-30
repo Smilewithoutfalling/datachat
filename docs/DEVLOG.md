@@ -11830,9 +11830,25 @@ S 11-25 授权小问题自定，按此口径执行。
 - 测试：`tests/test_desktop_installer.py` 钉住新的 endpoint，并新增检查 release.yml 含 master 守卫和通道步骤。
 - 已知限制：已装的 0.1.0 / 0.1.1 测试版里内置的仍是旧地址，这两个版本靠默认地址收不到更新。它们只是 pre-release 测试版，影响只限 S 本机。
 
-## [231] 2026-11-30 原型 Genie 外壳：新首页、对话三点菜单、会话导出 HTML、预览表排序筛选（issue #175） · commit <待提交>（PR #174）
+## [231] 2026-11-27 #139 ② 缓存判读落定：探针两轮 A/B 行为学证据，预算回落 230 万/轮（issue #139） · commit <待提交>
 
-- 回填：[230] = 919d386（PR #173），PR CI tests 46122288189 success、desktop 46122288208 success（head 5b77dda）。
+（原编 [222]，#164 先合占用同号，按「后合者接号」重编为 [231]。）
+
+- 背景：#119 实锚后 ② 悬置「cache 真关还是只去记账」，DEVLOG [209] 三问网关方未回。评测侧行为学探针代答。
+- 方法：A=同一大提示连发（前缀可命中缓存），B=每发前缀置唯一 nonce（必全量 prefill）。两轮：a 3027 tok 交错（比值 0.88，信号稀释）；b 7527 tok 连发（**0.59，A 组除首发全部低于 B 组全部，完全分离**）。同时 26 发 prompt_tokens 全价、details 恒空，与 #119 互证：命中不记账。
+- 判读：**服务端前缀缓存仍在工作，11-23 变化是回包 schema 换栈后 cache 字段消失，不是缓存关停**。行为学证据非合同口径，网关方答复若冲突以其为准回改。
+- 落定：#139 ② 预算回落 **230 万 token/轮**，500 万翻倍占位撤销；成本警讯降级为「上报口径变化」。decisions-pending #139② 行同步更新。判读评论：issue #139 issuecomment-7206715178。
+- 归档：docs/eval/archives/cache-probe-139/（读数 JSON×2 + 探针脚本×2 + 评论正文，sha256 见下），供网关方答复冲突时复算。
+  - cache_probe_139.json 6d619c0e1550 / cache_probe_139b.json 22748005ba8e
+  - cache_probe_139.py e3e8493fc9fb / cache_probe_139b.py c5c25fc59f3f / issuecomment_body.md f267dd6e8c6b
+- 指纹：docs-only + archives，**不动任何指纹层，code/entry/judge/canary 四层不变，基线延续（本批自 #164 后的 master 直出）**。
+- 明确不做：不做缓存记账字段恢复（采集端 llm.py 改动属 A 组越界）；不等网关方答复悬置预算（判读已足够落定，答复冲突再回改）。
+
+## [232] 2026-11-30 原型 Genie 外壳：新首页、对话三点菜单、会话导出 HTML、预览表排序筛选（issue #175） · commit <待提交>（PR #174）
+
+（原编 [231]，#165 先合占用同号，按「后合者接号」重编为 [232]。）
+
+- 回填：[231] = 072308a（PR #165），PR CI tests 46330988016 success（head 69474a7）。[230] 已由 #165 回填为 919d386（PR #173），其 PR CI：tests 46122288189、desktop 46122288208 均 success（head 5b77dda）。
 - 方案：`phase5-frontend.md`「原型 Genie 外壳（已定，待 S 评审）」，单独的 docs PR（分支 `docs/phase5-genie-shell`）。
 - 范围：后端只改 `app/server`（B 组，`code_sha12` 不变）。
   - 首页与侧栏（`views/GenieHome.tsx`、`views/genie.css`），对话列表不分组。
@@ -11847,4 +11863,3 @@ S 11-25 授权小问题自定，按此口径执行。
   - a11y 回归已修：`.sess-meta` 原为 `display:none`，读屏丢数据集名，改为视觉隐藏。
 - 挂 BACKLOG：U7-1 横向滚动、U7-2 200 字截断比较、U7-3 全表视图无分页、U7-4 缓存不按字节（#176 评审补）。
 - 已知限制：全表视图只显示前 50 行、无分页；缓存只按张数不按字节；悬停卡没有表数；导出是 HTML（图依赖前端离屏渲染）；未测深色模式、真实 WebView。
-
