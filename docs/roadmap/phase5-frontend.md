@@ -1131,7 +1131,7 @@ A 组净效果（25 屏 360 高）：plot 区高度 −4px（nameGap 多占 4）
 1. **首页与侧栏**：侧栏自上而下为品牌行 → 首页、数据集（带计数）、上传数据 → 「新对话」→ 对话列表 → 设置。首页 testid `genie-home`，标题「…，今天想分析什么？」，数据集用下拉（combobox「数据集」）选，下面是起手卡片。对话列表不按今天 / 昨天分组（S 11-27）。
    - 验收：e2e `f4-starter.spec.ts`、`f4-layout.spec.ts`、`f4-connections.spec.ts` 按新结构通过；侧栏会话行的可访问名称含数据集名（`.sess-meta` 视觉隐藏，不是 `display:none`）。
 2. **对话三点菜单与悬停卡**：三点菜单有重命名、导出、删除；删除有确认对话框（带遮罩）。悬停对话行 450 ms 弹信息卡，视口窄于 720 px 不显示。
-   - 验收：e2e `f4-layout.spec.ts`「删除对话框有遮罩」；vitest 覆盖悬停延时与窄屏不显示。
+   - 验收：e2e `f4-layout.spec.ts`「删除对话框有遮罩」；vitest `session-tip.test.tsx`（449 ms 不弹、450 ms 弹、移开消失、719 px 不弹）。
 3. **会话导出 HTML**：`POST /sessions/{id}/export`，`download=1` 时以附件返回 HTML。所有文本按 HTML 转义，产物里没有 `<script>`；图表由前端离屏渲染成 PNG 随请求带上，非 PNG 或合计超过 48 MB（`MAX_CLIENT_PNG_BYTES`）返回 400；渲染失败的图标注「未能导出」。
    - 验收：`tests/test_proto_table_export.py::test_export_html_escapes_and_validates_png`。
 4. **数据集预览表的排序与按值筛选**：列头显示列类型；列菜单里排序（升 / 降 / 清除）和按值筛选。两者都在全表上做：`GET /datasets/{id}/values` 返回全表不同值和次数（按次数降序，最多 500 个，超出时 `truncated=true`）；`POST /datasets/{id}/view` 返回筛选排序后的前 50 行和 `matched_rows`。数值列按数值排，空值排最后。表读入后缓存（LRU，最多 4 张，键含各文件 name + mtime_ns + size，文件变了就失效）。
