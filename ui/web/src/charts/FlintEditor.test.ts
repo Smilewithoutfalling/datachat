@@ -47,3 +47,40 @@ describe("Flint 字段编辑：初始编码", () => {
     expect(initialEncoding(spec as never, t)).toEqual({ chartType: "Grouped Bar Chart", enc: { x: "城市", y: "销量", color: "渠道" } });
   });
 });
+
+describe("Flint 字段编辑：注入（审查 H1）", async () => {
+  const { buildOption, FLINT_TYPES } = await import("./FlintEditor");
+  const inject = (await import("../generated/inject.json")).default as { payloads: Record<string, string> };
+  const P = Object.values(inject.payloads);
+  // 列名和类目值都放载荷：P1..P7 各当一次类目，P1 当类别列名，P2 当数值列名
+  const cat = P[0], num = P[1];
+  const t = {
+    rows: P.flatMap((p, i) => [{ [cat]: p, 渠道: P[(i + 1) % P.length], [num]: i + 1 }, { [cat]: p, 渠道: "门店", [num]: 2 }]),
+    fields: [{ name: cat, type: "Category" as const }, { name: "渠道", type: "Category" as const }, { name: num, type: "Quantity" as const }],
+    source: "table" as const,
+  };
+  const banned = new Set(["formatter", "rich", "graphic", "renderItem", "extraCssText", "link", "sublink", "target", "dataset", "toolbox", "aria"]);
+  const scan = (v: unknown, path: string, bad: string[]) => {
+    if (typeof v === "function") bad.push(`${path} 是函数`);
+    else if (Array.isArray(v)) v.forEach((x, i) => scan(x, `${path}.${i}`, bad));
+    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) {
+      if (banned.has(k)) bad.push(`${path}.${k}`);
+      if (k.startsWith("_")) bad.push(`${path}.${k}（内部字段）`);
+      scan(x, `${path}.${k}`, bad);
+    }
+  };
+  for (const { id } of FLINT_TYPES) for (const labels of [false, true]) {
+    it(`${id}${labels ? " + 数值标签" : ""}：无函数、无 formatter / rich / graphic，tooltip 是 richText`, () => {
+      const { option } = buildOption(t, id, id === "Scatter Plot" ? { x: num, y: num, color: cat } : { x: cat, y: num, color: "渠道" },
+        { width: 600, height: 300 }, "sum", "classic", labels);
+      const bad: string[] = [];
+      scan(option, "option", bad);
+      expect(bad).toEqual([]);
+      const tip = option.tooltip as { renderMode?: string };
+      expect(tip.renderMode).toBe("richText");
+      expect("color" in option).toBe(false);
+      // 载荷作为数据原样在（不是被替换成别的），只是不会被当 HTML / 模板
+      expect(JSON.stringify(option)).toContain(JSON.stringify(P[0]).slice(1, -1));
+    });
+  }
+});

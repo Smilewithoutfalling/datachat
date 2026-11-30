@@ -18,6 +18,14 @@ import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, use
 
 // 原型：Flint 字段编辑按需加载，不进首屏包。
 const FlintEditor = lazy(() => import("./FlintEditor"));
+/** 试验开关：localStorage["datachat.flint"] === "1" 才显示「字段编辑（试验）」。默认关，默认界面和视觉基线不变。 */
+export function flintEnabled(): boolean {
+  try {
+    return globalThis.localStorage?.getItem("datachat.flint") === "1";
+  } catch {
+    return false;
+  }
+}
 import { download, exportPng } from "./exportPng";
 import { getPngSaver } from "./pngSaver";
 import { safeFilename } from "./filename";
@@ -36,7 +44,13 @@ import { MarksCard, type Placement } from "./MarksCard";
 import { isCompact } from "./compact";
 import { clearPrefs, getPrefs, setPrefs, subscribePrefs } from "./uiPrefs";
 
-export type ChartSpec = { v: number; kind: string; truncated: boolean; x_kind?: string; option: Record<string, unknown> };
+/** spec.table（原型 proto/flint-edit）：出图用的 df，契约见 generated/chart_schema.json 的 table；老 spec 没有。 */
+export type SpecTable = {
+  columns: { name: string; type: "Category" | "Quantity" | "DateTime" }[];
+  rows: (string | number | null)[][];
+  truncated: boolean;
+};
+export type ChartSpec = { v: number; kind: string; truncated: boolean; x_kind?: string; option: Record<string, unknown>; table?: SpecTable };
 
 const SORT_LABEL: Record<Switches["sort"], string> = { off: "不排序", desc: "降序", asc: "升序" };
 
@@ -284,8 +298,10 @@ export function EChart({ spec, editKey }: { spec: ChartSpec; editKey?: string })
           <ThemePicker />
           <button type="button" className={`marks-toggle${marksOpen ? " on" : ""}`} aria-expanded={marksOpen}
             onClick={() => setMarksOpen(!marksOpen)}>标记<IconChevronDown size={9} /></button>
-          <button type="button" className={`marks-toggle${flintOpen ? " on" : ""}`} aria-expanded={flintOpen}
-            onClick={() => setFlintOpen(!flintOpen)}>字段编辑（试验）</button>
+          {flintEnabled() && (
+            <button type="button" className={`marks-toggle${flintOpen ? " on" : ""}`} aria-expanded={flintOpen}
+              onClick={() => setFlintOpen(!flintOpen)}>字段编辑（试验）</button>
+          )}
           {zoomOn && <span className="chart-hint">Shift + 滚轮缩放，拖动平移，双击空白处还原</span>}
           <span className="chart-export">
             <button type="button" onClick={onExport}><IconDownload size={11} />导出 PNG</button>

@@ -508,9 +508,10 @@ def test_table_carries_the_charted_frame():
                        "销量": [3, float("nan")], "备注": ["a{b}", None]})
     spec = build_option("bar", df, x="城市", y="销量")
     t = spec["table"]
-    assert [c["name"] for c in t["columns"]] == ["城市", "月份", "销量", "备注"]
-    assert [c["type"] for c in t["columns"]] == ["Category", "DateTime", "Quantity", "Category"]
-    assert t["rows"] == [["北京", "2026-01-01", 3, "a｛b｝"], ["上海", "2026-02-01", None, None]]
+    # 出图用到的列（x=城市、y=销量）排最前，其余按 df 顺序
+    assert [c["name"] for c in t["columns"]] == ["城市", "销量", "月份", "备注"]
+    assert [c["type"] for c in t["columns"]] == ["Category", "Quantity", "DateTime", "Category"]
+    assert t["rows"] == [["北京", 3, "2026-01-01", "a｛b｝"], ["上海", None, "2026-02-01", None]]
     assert t["truncated"] is False and validate_spec(spec) == []
 
 
@@ -540,3 +541,42 @@ def test_validate_rejects_bad_table():
         assert validate_spec({**spec, "table": bad}), bad
     legacy = {k: v for k, v in spec.items() if k != "table"}
     assert validate_spec(legacy) == []
+
+
+def test_table_keeps_charted_columns_first_when_cut():
+    """审查 M2：截列时出图用到的 x / y / series 一定在。"""
+    df = pd.DataFrame({f"c{i}": range(3) for i in range(25)})
+    df["城市"] = ["a", "b", "c"]
+    df["组"] = ["g", "g", "h"]
+    t = build_option("bar", df, x="城市", y="c24", series="组")["table"]
+    names = [c["name"] for c in t["columns"]]
+    assert names[:3] == ["城市", "c24", "组"] and len(names) == 20 and t["truncated"] is True
+
+
+def test_table_byte_cap():
+    """审查 M4：按字节截行。"""
+    from app.tools.charts import TABLE_MAX_BYTES
+    df = pd.DataFrame({"x": [f"{i:03d}" + "长" * 190 for i in range(2000)], "v": range(2000)})
+    t = build_option("bar", df.head(2000).iloc[:, :2], x="x", y="v")
+    import json as _j
+    assert len(_j.dumps(t["table"]["rows"], ensure_ascii=False).encode()) <= TABLE_MAX_BYTES and t["table"]["truncated"]
+
+
+def test_gate_table_parity():
+    """审查 M3：闸门查控制字符、超长、重名、类型一致、日期格式。"""
+    from app.tools.charts import validate_spec
+    spec = build_option("bar", pd.DataFrame({"城": ["a", "b"], "v": [1, 2]}), x="城", y="v")
+    C = [{"name": "a", "type": "Category"}]
+    for bad in ({"columns": C, "rows": [["x\x01"]], "truncated": False},
+                {"columns": C, "rows": [["长" * 201]], "truncated": False},
+                {"columns": C + [{"name": "a", "type": "Quantity"}], "rows": [], "truncated": False},
+                {"columns": [{"name": "q", "type": "Quantity"}], "rows": [["1"]], "truncated": False},
+                {"columns": [{"name": "d", "type": "DateTime"}], "rows": [["明天"]], "truncated": False},
+                {"columns": [{"name": "a\x02", "type": "Category"}], "rows": [], "truncated": False}):
+        assert validate_spec({**spec, "table": bad}), bad
+
+
+def test_table_period_is_category_and_chart_survives():
+    df = pd.DataFrame({"季": pd.period_range("2026Q1", periods=3, freq="Q"), "v": [1, 2, 3]})
+    spec = build_option("bar", df, x="季", y="v")
+    assert spec["table"]["columns"][0]["type"] == "Category"

@@ -4,7 +4,7 @@
 // 这个组件只在点开「字段编辑」时按需加载（React.lazy），不进首屏包。
 import { assembleECharts } from "flint-chart/echarts";
 import { BarChart, LineChart, PieChart, ScatterChart } from "echarts/charts";
-import { GraphicComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent } from "echarts/components";
+import { GridComponent, LegendComponent, TitleComponent, TooltipComponent } from "echarts/components";
 import { init, use as installEcharts } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -14,13 +14,13 @@ import { safeFilename } from "./filename";
 import { getPngSaver } from "./pngSaver";
 import "./flint.css";
 import { THEMES } from "./themes";
+import { cleanup, type Option } from "./prepare";
 
-installEcharts([BarChart, LineChart, PieChart, ScatterChart, GraphicComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent, CanvasRenderer]);
+installEcharts([BarChart, LineChart, PieChart, ScatterChart, GridComponent, LegendComponent, TitleComponent, TooltipComponent, CanvasRenderer]);
 
 type Row = Record<string, string | number | null>;
 type Field = { name: string; type: "Category" | "Quantity" | "DateTime" };
 export type Table = { rows: Row[]; fields: Field[]; truncated?: boolean; source: "table" | "option" };
-type SpecTable = { columns: Field[]; rows: (string | number | null)[][]; truncated: boolean };
 type Shelf = "x" | "y" | "color";
 
 export const FLINT_TYPES: { id: string; label: string }[] = [
@@ -45,7 +45,7 @@ const nameOf = (a: unknown, fallback: string) => {
 
 /** 优先用后端随图带的 table（出图用的那张 df）；老消息没有 table 时才从 option 还原。 */
 export function tableFromSpec(spec: ChartSpec): Table | null {
-  const t = (spec as { table?: SpecTable }).table;
+  const t = spec.table;
   if (t && Array.isArray(t.columns) && t.columns.length && Array.isArray(t.rows)) {
     const rows = t.rows.map((r) => Object.fromEntries(t.columns.map((c, i) => [c.name, r[i] ?? null])));
     return { rows, fields: t.columns.map((c) => ({ name: c.name, type: c.type })), truncated: t.truncated, source: "table" };
@@ -113,36 +113,38 @@ export function initialEncoding(spec: ChartSpec, t: Table): { chartType: string;
 }
 
 /** Flint 的 ECharts 输出不走主题（README：主题只作用于 Vega-Lite / Plotly），系列颜色按它自己的默认色板写死。
- *  这里把它色板里的第 i 个颜色换成我们主题色板的第 i 个（顶层 color 也换），轴、网格等灰色不动。 */
-export function recolor(o: unknown, palette: readonly string[], text?: string): unknown {
-  const flint = (o as { color?: unknown }).color;
-  if (!Array.isArray(flint) || !palette.length) return o;
-  const map = new Map(flint.map((c, i) => [String(c).toLowerCase(), palette[i % palette.length]]));
-  const walk = (v: unknown): unknown => {
-    if (typeof v === "string") return map.get(v.toLowerCase()) ?? v;
-    if (Array.isArray(v)) return v.map(walk);
-    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+ *  这里把它色板里的第 i 个颜色换成我们主题色板的第 i 个。只换键名为 color 的值（审查 L：原来按值全树替换，
+ *  会改到恰好等于色值的数据）。顶层 color 由 cleanup 删掉，配色归主题。 */
+export function recolor(o: unknown, flintPalette: readonly unknown[], palette: readonly string[]): unknown {
+  if (!palette.length) return o;
+  const map = new Map(flintPalette.map((c, i) => [String(c).toLowerCase(), palette[i % palette.length]]));
+  const walk = (v: unknown, key: string): unknown => {
+    if (typeof v === "string") return key === "color" ? map.get(v.toLowerCase()) ?? v : v;
+    if (Array.isArray(v)) return v.map((x) => walk(x, key));
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
     return v;
   };
-  const out: Record<string, unknown> = { ...(walk(o) as Record<string, unknown>), color: [...palette] };
-  // 图例标题是 Flint 用 graphic 画的文字，颜色写死成深灰；暗色主题下看不见，改成主题的图例文字色。
-  if (text && Array.isArray(out.graphic)) {
-    out.graphic = out.graphic.map((g: { type?: string; style?: Record<string, unknown> }) =>
-      g?.type === "text" ? { ...g, style: { ...g.style, fill: text } } : g);
-  }
+  return walk(o, "");
+}
+
+/** 去掉 Flint 的内部字段（_width、_pivot 等）和所有函数值（tooltip / 轴标签的 formatter 函数会把列名、类目值拼成 HTML，
+ *  审查 H1）。走 JSON 往返：函数和 undefined 直接丢掉，剩下的是纯数据。 */
+export function toPlainJson(o: Record<string, unknown>): Option {
+  const out = JSON.parse(JSON.stringify(o)) as Option;
+  for (const k of Object.keys(out)) if (k.startsWith("_")) delete out[k];
   return out;
 }
 
 /** 数值标签：柱 / 线 / 面积 / 散点放在顶部，饼图放在外侧，堆叠柱放在柱内。
- *  不用 formatter 模板：类目名是用户数据，模板会把它当富文本解析（THREAT_MODEL §2.3），所以用默认标签。 */
-export function withLabels(o: Record<string, unknown>, on: boolean, chartType: string): Record<string, unknown> {
+ *  这里不加 formatter；Flint 自己给饼图写的 `{b}: {d}%` 模板由 cleanup 和其他 formatter 一起删掉（审查 L1）。 */
+export function withLabels(o: Option, on: boolean, chartType: string): Option {
   if (!on || !Array.isArray(o.series)) return o;
   const inside = chartType === "Stacked Bar Chart";
   return {
     ...o,
-    series: o.series.map((s: Record<string, unknown>) => ({
+    series: (o.series as Option[]).map((s) => ({
       ...s,
-      label: { ...(s.label as object), show: true, position: s.type === "pie" ? "outside" : inside ? "inside" : "top" },
+      label: { ...(s.label as Option), show: true, position: s.type === "pie" ? "outside" : inside ? "inside" : "top" },
       // 折线 / 面积不画数据点时 ECharts 不画标签（Flint 默认 showSymbol: false、symbol: "none"），开标签时把点打开
       ...(s.type === "line" ? { showSymbol: true, symbol: "circle", symbolSize: 5 } : {}),
     })),
@@ -202,6 +204,18 @@ export function compile(t: Table, chartType: string, enc: Partial<Record<Shelf, 
   return { option, merged: agg.merged };
 }
 
+/** Flint 编译 → 去函数和内部字段 → 换主题色 → 数值标签 → cleanup（和 prepare 同一个收尾：删 BANNED_KEYS 里的
+ *  formatter / rich / graphic 等、删顶层 color、tooltip 强制 richText）。屏幕和导出都只用这个结果。 */
+export function buildOption(t: Table, chartType: string, enc: Partial<Record<Shelf, string>>, size: { width: number; height: number },
+  how: Agg, theme: string, labels: boolean): { option: Option; merged: number } {
+  const { option, merged } = compile(t, chartType, enc, size, how);
+  const plain = toPlainJson(option);
+  const flintPalette = Array.isArray(plain.color) ? plain.color : [];
+  const th = THEMES[theme as keyof typeof THEMES]?.theme;
+  const themed = recolor(plain, flintPalette, th?.color ?? []) as Option;
+  return { option: cleanup(withLabels(themed, labels, chartType)), merged };
+}
+
 /** 在图上方补一行标题（画布图像不含标题：Flint 的 ECharts 输出没有 title）。2 倍像素。标题文字用 fillText 画，不走富文本。 */
 async function withTitle(src: string, title: string, bg: string, color: string): Promise<string> {
   const img = new Image();
@@ -248,11 +262,9 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
     let err = "";
     let note = "";
     try {
-      const { option: opt, merged } = compile(table, chartType, enc, { width: el.current.clientWidth || 640, height: 300 }, how);
+      const { option: opt, merged } = buildOption(table, chartType, enc, { width: el.current.clientWidth || 640, height: 300 }, how, theme, labels);
       note = merged > 0 ? ` · 同一分组有多行，已${AGG_LABEL[how]}合并 ${merged} 行` : "";
-      const th = THEMES[theme as keyof typeof THEMES]?.theme;
-      const themed = recolor(opt, th?.color ?? [], th?.legend.textStyle.color) as Record<string, unknown>;
-      chart.current.setOption(withLabels(themed, labels, chartType), { notMerge: true });
+      chart.current.setOption(opt, { notMerge: true });
     } catch (e) {
       err = e instanceof Error ? e.message : String(e);
     }

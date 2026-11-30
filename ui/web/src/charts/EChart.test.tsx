@@ -569,7 +569,7 @@ describe("F4 迭代 V1：标记卡", () => {
       render(<EChart spec={spec(id)} />);
       const ctl = screen.getByTestId("chart-controls");
       expect([id, within(ctl).getAllByRole("combobox").map((c) => c.getAttribute("aria-label"))]).toEqual([id, sort ? ["图型", "排序", "图表主题"] : ["图型", "图表主题"]]);
-      expect([id, within(ctl).getAllByRole("button").map((b) => b.textContent)]).toEqual([id, ["标记", "字段编辑（试验）", "导出 PNG"]]); // 原型 proto/flint-edit 加了「字段编辑（试验）」 // 验收 P0-3：按钮名和浮层标题统一为「标记」
+      expect([id, within(ctl).getAllByRole("button").map((b) => b.textContent)]).toEqual([id, ["标记", "导出 PNG"]]); // 验收 P0-3：按钮名和浮层标题统一为「标记」（「字段编辑（试验）」默认关，不在此列）
       expect(within(ctl).queryAllByRole("checkbox")).toEqual([]);
       cleanup();
     }
