@@ -119,7 +119,7 @@ P1 `<img src=x onerror="window.__pwned=1">`、P2 `"><svg onload="window.__pwned=
 prepare 的纵深防御（删被禁键）只在 vitest 层测过（`charts.test.ts`「对照：人为塞进各层级的被禁键确实被删掉」）；托管 dist 上不可达，因为后端 `validate_spec` 先拒了。
 tests/test_charts.py 里的 HTML 用例同样只证明载荷能原样到达前端。
 
-### 2.3a 原型：图表 spec.table 与 Flint 字段编辑（proto/flint-edit，未合入 master）
+### 2.3a 原型：图表 spec.table 与 Flint 字段编辑（试验开关，默认关）
 
 - **新增数据面**：`build_option` 在 spec 上加可选的 `table`，内容是模型传给 `chart()` 的那张 df（不是聚合后的系列），随消息落库，只存在 done 的 result.charts 里一份（exec 事件里的图去掉 table，不重复落库和推流）；会话导出 HTML 不读它。这是新的落盘内容：和图无关的列（可能含个人信息）也会进库。目前的收口是列数 ≤20（出图用到的 x / y / series 列排最前，截列不会截掉它们）、单元格 ≤5000、序列化 ≤256 KB / 张（每次执行最多 4 张）。S 11-30 定：保留整张表（受上述上限约束），但要压低 CPU / 内存开销。
 - **闸门**：`_check_table` 与 option 闸门对齐——结构、三道上限、列名非空不重复、字符串 ≤200 且无 `_CTRL` 控制字符、无 `DISPLAY_UNSAFE`、单元格类型与列类型一致、DateTime 为 ISO 日期。builder 自检不过时不带 table、图照出；重放路径由 `validate_spec` 拒绝。测试：`tests/test_charts.py` 的 table 用例。
