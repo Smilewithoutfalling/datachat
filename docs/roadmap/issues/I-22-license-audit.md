@@ -75,3 +75,14 @@
 - PR、DEVLOG 条目
 - 审查对比表
 - 节点语义一致性审查表（只读审查 subagent 输出，贴本 issue 评论；格式见 master-plan §6）
+
+## 附：Flint 带入的生产依赖（PR #177，2026-11-30 登记）
+
+`flint-chart` 1.1.1（MIT，Microsoft，精确锁版本）的生产依赖链给 `ui/web/package-lock.json` 新增 86 个非 dev 包：BSD-3-Clause 34、ISC 27、MIT 23、Unlicense 1、0BSD 1（按 lock 文件 `license` 字段统计，相对 `proto/genie-shell`）。
+
+- **不在白名单常规四类里的两个**：
+  - `robust-predicates` 3.0.3，Unlicense（公有领域声明，无署名义务）。
+  - `vega-lite/node_modules/tslib` 2.8.1，0BSD（无署名义务的 BSD 变体）。
+  - 两者都不是 copyleft，建议进白名单，理由写「公有领域 / 无条件许可，无传染、无署名义务」。
+- **是否进安装包**：`vite build` 后 `dist/assets` 里搜 `vega-lite`、`robust-predicates`、`orient2d`、`plotly`、`Chart.js`，均为 0 处；Flint 块只引用 echarts 路径。字符串搜索不能证明代码一定没被打包，#150 的扫描以 license-checker 对 `dist` 依赖图的结果为准。
+- **THIRD_PARTY_NOTICES**：`flint-chart` 本身是 MIT，要署名；上面 86 个以扫描结果为准，不手抄。
