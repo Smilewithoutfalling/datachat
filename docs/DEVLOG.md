@@ -11863,3 +11863,19 @@ S 11-25 授权小问题自定，按此口径执行。
   - a11y 回归已修：`.sess-meta` 原为 `display:none`，读屏丢数据集名，改为视觉隐藏。
 - 挂 BACKLOG：U7-1 横向滚动、U7-2 200 字截断比较、U7-3 全表视图无分页、U7-4 缓存不按字节（#176 评审补）。
 - 已知限制：全表视图只显示前 50 行、无分页；缓存只按张数不按字节；悬停卡没有表数；导出是 HTML（图依赖前端离屏渲染）；未测深色模式、真实 WebView。
+
+## [233] 2026-11-30 原型：图表字段编辑（Flint，试验开关默认关）（issue #178） · commit <待提交>（PR #177）
+
+- 回填：[232] = 95f1254（PR #174），PR CI（head 673d991）tests 46377560643、sidecar 46377560714、desktop 46377560612 均 success。
+- 方案：`phase5-frontend.md`「图表字段编辑（Flint，试验开关）」，docs PR 分支 `docs/phase5-flint`。
+- 范围：A 组改动（`app/tools/charts.py`、`app/core/service.py`），**`code_sha12` 变**；前端 `charts/FlintEditor.tsx`、`flint.css`，`EChart.tsx` 工具栏加按钮（`localStorage["datachat.flint"]==="1"` 才显示）。依赖 `flint-chart` 1.1.1 精确锁定。
+- spec 加可选 `table`（出图列排最前；≤20 列、≤5000 格、≤256 KB / 张），`_check_table` 与 option 闸门对齐，自检不过不带 table、图照出；exec 事件不带 table。`SPEC_VERSION` 不变。建表 + 校验每张图 31.3 ms → 9.5 ms，与表行数无关（250 行和 100 万行一样），tracemalloc 峰值 0.3 MB。
+- 安全（审查 H1）：Flint 的 tooltip / 轴标签 formatter 会把列名、类目值拼进 HTML（Node 中复现）。编译结果先 JSON 往返去函数，再走与 `prepare` 共用的 `cleanup`。THREAT_MODEL §2.3a。
+  - 单测：`FlintEditor.test.ts` 注入 7 种图型 × 数值标签开关。
+  - e2e：`f4-flint-inject.spec.ts` 进 CI。反向对照（buildOption 改回 Flint 原始 option）抓到 962 条 img@onerror / svg@onload。
+- 汇总：Flint 对重复 X 的处理是柱、饼求和，折线只取第一行（实测：北京 30，实际 48），所以由我们先汇总（求和 / 平均）。
+- 审查处理：H1、M2、M3、M4、M6 已修；M1 按 S 定「整张表」保留；M5 内网评测、M7 许可证（已登记进 #150 附录）待做。
+- 挂 BACKLOG：U7-5 会话导出读 table、U7-6 标记卡接字段编辑图。
+- 包体积：首屏 +1.4 kB gzip（369.02 → 370.45 kB）；FlintEditor 块约 105 kB gzip。
+- 待办（合入条件）：**内网回归评测**（登记 `code_sha12` 旧值 → 新值，对照基线 195/202，owner S）；只读审查复核 e420e57（原 7fc6553）。
+
