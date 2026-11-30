@@ -42,6 +42,11 @@ MISSING_LABEL = "（缺失）"   # 缺失类目的显示名：明示缺失，不
 TITLE_MAX = 100
 NAME_MAX = 100             # 系列名、坐标轴名
 CATEGORY_MAX = 200         # 单个类目名
+# 原型（proto/flint-edit）：spec 可选带 table——出图用的那张 df（不是聚合后的系列），给前端字段编辑用。
+# 加字段不升版（见 SPEC_VERSION 的升版规则）。单元格总数和列数都设上限，超了截行并标 truncated。
+TABLE_MAX_COLS = 20
+TABLE_MAX_CELLS = 5000
+TABLE_TYPES = ("Category", "Quantity", "DateTime")
 
 # 与 matplotlib 风格（plotting.PALETTE）同一套主色，测试钉住两份相等。option 里不再带 color（F3 第四步）：
 # echarts 的 mergeTheme 在 option.color 存在时整条跳过主题配色，配色只能归主题。这份经 gen_ui_types 导出到
@@ -206,6 +211,79 @@ def _resolve(df: pd.DataFrame, x, y, series):
     return xs, ys, series
 
 
+def _col_type(s: pd.Series) -> str:
+    if _x_kind(s) == "time":
+        return "DateTime"
+    return "Quantity" if _is_numeric(s) else "Category"
+
+
+def _table(frame: pd.DataFrame, index_x: pd.Series | None) -> dict:
+    """出图用的 df → {columns: [{name, type}], rows: [[...]], truncated}。x 用的是索引时把它补成第一列。
+    值：数值列走 _num（非有限值 → null），其他走 _label（缺失 → null）；字符串过 _display_safe。"""
+    cols = []
+    if index_x is not None:
+        cols.append((index_x.name if index_x.name is not None else "类别", index_x.reset_index(drop=True)))
+    for c in frame.columns:
+        cols.append((c, frame[c].reset_index(drop=True)))
+    cols = cols[:TABLE_MAX_COLS]
+    names, seen = [], set()
+    for c, _ in cols:
+        n = _clean_str(str(c), NAME_MAX) or "列"
+        while n in seen:
+            n += "_"
+        seen.add(n)
+        names.append(n)
+    types = [_col_type(s) for _, s in cols]
+    cap = max(1, TABLE_MAX_CELLS // max(1, len(cols)))
+    nrows = len(frame)
+    rows = []
+    for i in range(min(nrows, cap)):
+        row = []
+        for (_, s), t in zip(cols, types):
+            v = s.iloc[i]
+            if t == "Quantity":
+                try:
+                    row.append(_num(v))
+                except ChartError:
+                    row.append(None)
+            else:
+                row.append(_label(v))
+        rows.append(row)
+    return _display_safe({
+        "columns": [{"name": n, "type": t} for n, t in zip(names, types)],
+        "rows": rows,
+        "truncated": nrows > cap or len(frame.columns) + (index_x is not None) > TABLE_MAX_COLS,
+    })
+
+
+def _check_table(t, problems):
+    if not isinstance(t, dict) or set(t) != {"columns", "rows", "truncated"}:
+        problems.append("table 结构应为 {columns, rows, truncated}")
+        return
+    cols, rows = t["columns"], t["rows"]
+    if not isinstance(cols, list) or not cols or len(cols) > TABLE_MAX_COLS:
+        problems.append("table.columns 应为 1–%d 列" % TABLE_MAX_COLS)
+        return
+    for c in cols:
+        if not (isinstance(c, dict) and set(c) == {"name", "type"} and isinstance(c["name"], str) and c["type"] in TABLE_TYPES):
+            problems.append("table.columns 项应为 {name, type}")
+            return
+    if not isinstance(t["truncated"], bool):
+        problems.append("table.truncated 应为布尔值")
+    if not isinstance(rows, list) or len(rows) * len(cols) > TABLE_MAX_CELLS:
+        problems.append("table.rows 超量")
+        return
+    for r in rows:
+        if not isinstance(r, list) or len(r) != len(cols):
+            problems.append("table.rows 每行列数应与 columns 一致")
+            return
+        for v in r:
+            if not (v is None or isinstance(v, str) or (isinstance(v, (int, float)) and not isinstance(v, bool))):
+                problems.append("table 单元格只能是字符串、数值或 null")
+                return
+    _check_strings(t, ["table"], problems)
+
+
 # ------------------------------------------------------------------ builder
 def build_option(kind, df, *, x=None, y=None, series=None, title=None) -> dict:
     """DataFrame / Series → 图表 spec（见模块说明）。纯函数；失败抛 ChartError。
@@ -238,6 +316,7 @@ def build_option(kind, df, *, x=None, y=None, series=None, title=None) -> dict:
     # 顺序写死：规范化在校验之前，否则闸门 _check_strings 会拒掉每一张图
     x_kind = "value" if kind == "scatter" else _x_kind(xs)
     spec = {"v": SPEC_VERSION, "kind": kind, "truncated": truncated, "x_kind": x_kind, "option": _display_safe(option)}
+    spec["table"] = _table(frame, xs if x is None else None)
     problems = validate_spec(spec)
     if problems:                                  # builder 自身的 bug 也不能放出去
         raise ChartBugError("图表未通过校验：" + "；".join(problems[:3]))
@@ -595,8 +674,11 @@ def _check_data(option, problems):
 def validate_spec(spec) -> list[str]:
     """返回问题列表；空列表 = 通过。任何问题都应整图拒绝（不做静默删改）。"""
     problems: list[str] = []
-    if not isinstance(spec, dict) or set(spec) != {"v", "kind", "truncated", "x_kind", "option"}:
+    base = {"v", "kind", "truncated", "x_kind", "option"}
+    if not isinstance(spec, dict) or set(spec) not in (base, base | {"table"}):
         return ["spec 结构应为 {v, kind, truncated, x_kind, option}"]
+    if "table" in spec:
+        _check_table(spec["table"], problems)
     if spec["v"] != SPEC_VERSION:
         problems.append(f"不支持的 spec 版本 {spec['v']!r}")
     if spec["kind"] not in KINDS:

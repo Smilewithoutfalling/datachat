@@ -9,14 +9,18 @@ import { init, use as installEcharts } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartSpec } from "./EChart";
+import { download } from "./exportPng";
+import { safeFilename } from "./filename";
+import { getPngSaver } from "./pngSaver";
 import "./flint.css";
 import { THEMES } from "./themes";
 
 installEcharts([BarChart, LineChart, PieChart, ScatterChart, GraphicComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent, CanvasRenderer]);
 
-type Row = Record<string, string | number>;
-type Field = { name: string; type: "Category" | "Quantity" };
-export type Table = { rows: Row[]; fields: Field[] };
+type Row = Record<string, string | number | null>;
+type Field = { name: string; type: "Category" | "Quantity" | "DateTime" };
+export type Table = { rows: Row[]; fields: Field[]; truncated?: boolean; source: "table" | "option" };
+type SpecTable = { columns: Field[]; rows: (string | number | null)[][]; truncated: boolean };
 type Shelf = "x" | "y" | "color";
 
 export const FLINT_TYPES: { id: string; label: string }[] = [
@@ -39,8 +43,18 @@ const nameOf = (a: unknown, fallback: string) => {
   return typeof ax?.name === "string" && ax.name.trim() ? ax.name.trim() : fallback;
 };
 
-/** 把后端的 ECharts option 还原成长表。只认现有四种结构：类目轴 + 若干系列、饼图、散点。 */
+/** 优先用后端随图带的 table（出图用的那张 df）；老消息没有 table 时才从 option 还原。 */
 export function tableFromSpec(spec: ChartSpec): Table | null {
+  const t = (spec as { table?: SpecTable }).table;
+  if (t && Array.isArray(t.columns) && t.columns.length && Array.isArray(t.rows)) {
+    const rows = t.rows.map((r) => Object.fromEntries(t.columns.map((c, i) => [c.name, r[i] ?? null])));
+    return { rows, fields: t.columns.map((c) => ({ name: c.name, type: c.type })), truncated: t.truncated, source: "table" };
+  }
+  return tableFromOption(spec);
+}
+
+/** 把后端的 ECharts option 还原成长表。只认现有四种结构：类目轴 + 若干系列、饼图、散点。 */
+export function tableFromOption(spec: ChartSpec): Table | null {
   const o = spec.option as Record<string, unknown>;
   const series = (Array.isArray(o.series) ? o.series : []) as { name?: string; type?: string; data?: unknown[] }[];
   if (!series.length) return null;
@@ -49,7 +63,7 @@ export function tableFromSpec(spec: ChartSpec): Table | null {
     const s = series[0];
     const v = s.name || "数值";
     const rows = (s.data ?? []).map((d) => ({ 类别: String((d as { name?: unknown })?.name ?? ""), [v]: num(d) ?? 0 }));
-    return { rows, fields: [{ name: "类别", type: "Category" }, { name: v, type: "Quantity" }] };
+    return { rows, fields: [{ name: "类别", type: "Category" }, { name: v, type: "Quantity" }], source: "option" };
   }
   if (series[0].type === "scatter") {
     const xn = nameOf(o.xAxis, "X"), yn = nameOf(o.yAxis, "Y");
@@ -62,7 +76,7 @@ export function tableFromSpec(spec: ChartSpec): Table | null {
     }));
     const fields: Field[] = [{ name: xn, type: "Quantity" }, { name: yn, type: "Quantity" }];
     if (multi) fields.push({ name: SERIES, type: "Category" });
-    return { rows, fields };
+    return { rows, fields, source: "option" };
   }
   const cats = ((Array.isArray(o.xAxis) ? o.xAxis[0] : o.xAxis) as { data?: unknown[] } | undefined)?.data;
   if (!Array.isArray(cats)) return null;
@@ -77,17 +91,21 @@ export function tableFromSpec(spec: ChartSpec): Table | null {
   }));
   const fields: Field[] = [{ name: xn, type: "Category" }, { name: yn, type: "Quantity" }];
   if (multi) fields.push({ name: SERIES, type: "Category" });
-  return { rows, fields };
+  return { rows, fields, source: "option" };
 }
 
 /** 初始编码：按后端图型猜。 */
 export function initialEncoding(spec: ChartSpec, t: Table): { chartType: string; enc: Partial<Record<Shelf, string>> } {
-  const cat = t.fields.filter((f) => f.type === "Category").map((f) => f.name);
+  const cat = t.fields.filter((f) => f.type !== "Quantity").map((f) => f.name);
   const q = t.fields.filter((f) => f.type === "Quantity").map((f) => f.name);
   if (spec.kind === "pie") return { chartType: "Pie Chart", enc: { color: cat[0], y: q[0] } };
   if (spec.kind === "scatter") return { chartType: "Scatter Plot", enc: { x: q[0], y: q[1], color: cat[0] } };
-  const chartType = spec.kind === "line" ? "Line Chart" : spec.kind === "area" ? "Area Chart" : cat.length > 1 ? "Grouped Bar Chart" : "Bar Chart";
-  return { chartType, enc: { x: cat[0], y: q[0], color: cat[1] } };
+  const o = spec.option as { xAxis?: { name?: string }; series?: { name?: string }[] };
+  const xName = t.fields.find((f) => f.name === o.xAxis?.name)?.name ?? cat[0];
+  const yName = t.fields.find((f) => f.type === "Quantity" && f.name === o.series?.[0]?.name)?.name ?? q[0];
+  const color = t.source === "option" ? cat.find((c) => c !== xName) : undefined;
+  const chartType = spec.kind === "line" ? "Line Chart" : spec.kind === "area" ? "Area Chart" : color ? "Grouped Bar Chart" : "Bar Chart";
+  return { chartType, enc: { x: xName, y: yName, color } };
 }
 
 /** Flint 的 ECharts 输出不走主题（README：主题只作用于 Vega-Lite / Plotly），系列颜色按它自己的默认色板写死。
@@ -111,6 +129,20 @@ export function recolor(o: unknown, palette: readonly string[], text?: string): 
   return out;
 }
 
+/** 数值标签：柱 / 线 / 面积 / 散点放在顶部，饼图放在外侧，堆叠柱放在柱内。
+ *  不用 formatter 模板：类目名是用户数据，模板会把它当富文本解析（THREAT_MODEL §2.3），所以用默认标签。 */
+export function withLabels(o: Record<string, unknown>, on: boolean, chartType: string): Record<string, unknown> {
+  if (!on || !Array.isArray(o.series)) return o;
+  const inside = chartType === "Stacked Bar Chart";
+  return {
+    ...o,
+    series: o.series.map((s: Record<string, unknown>) => ({
+      ...s,
+      label: { ...(s.label as object), show: true, position: s.type === "pie" ? "outside" : inside ? "inside" : "top" },
+    })),
+  };
+}
+
 /** 交给 Flint 编译。饼图在 Flint 里用 color（类别）+ size/theta（数值）——这里统一映射成它的通道名。 */
 export function compile(t: Table, chartType: string, enc: Partial<Record<Shelf, string>>, size: { width: number; height: number }) {
   const encodings: Record<string, { field: string }> = {};
@@ -121,9 +153,10 @@ export function compile(t: Table, chartType: string, enc: Partial<Record<Shelf, 
     (["x", "y", "color"] as Shelf[]).forEach((k) => enc[k] && (encodings[k] = { field: enc[k]! }));
   }
   if (chartType === "Grouped Bar Chart" && enc.color) encodings.group = { field: enc.color };
+  const sem: Record<string, string> = Object.fromEntries(t.fields.map((f) => [f.name, f.type]));
   return assembleECharts({
     data: { values: t.rows },
-    semantic_types: Object.fromEntries(t.fields.map((f) => [f.name, f.type])),
+    semantic_types: sem,
     chart_spec: { chartType, encodings, canvasSize: size },
   } as Parameters<typeof assembleECharts>[0]) as Record<string, unknown>;
 }
@@ -133,6 +166,9 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
   const init0 = useMemo(() => (table ? initialEncoding(spec, table) : null), [spec, table]);
   const [chartType, setChartType] = useState(init0?.chartType ?? "Bar Chart");
   const [enc, setEnc] = useState<Partial<Record<Shelf, string>>>(init0?.enc ?? {});
+  const [labels, setLabels] = useState(false);
+  const [saved, setSaved] = useState("");
+  const [failed, setFailed] = useState(false);
   const status = useRef<HTMLDivElement>(null); // 编译耗时 / 失败原因直接写进 DOM，不进 state（避免 effect 里 setState）
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<ReturnType<typeof init> | null>(null);
@@ -150,13 +186,31 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
     try {
       const opt = compile(table, chartType, enc, { width: el.current.clientWidth || 640, height: 300 });
       const th = THEMES[theme as keyof typeof THEMES]?.theme;
-      chart.current.setOption(recolor(opt, th?.color ?? [], th?.legend.textStyle.color) as Record<string, unknown>, { notMerge: true });
+      const themed = recolor(opt, th?.color ?? [], th?.legend.textStyle.color) as Record<string, unknown>;
+      chart.current.setOption(withLabels(themed, labels, chartType), { notMerge: true });
     } catch (e) {
       err = e instanceof Error ? e.message : String(e);
     }
     if (status.current) status.current.textContent =
       `由 Flint 编译 · ${table.rows.length} 行 · 编译加渲染 ${Math.round(performance.now() - t0)} ms${err ? ` · 失败：${err}` : ""}`;
-  }, [table, chartType, enc, theme]);
+  }, [table, chartType, enc, theme, labels]);
+
+  // 导出 PNG：屏幕上就是 Flint 编出来的那张，直接取画布（2 倍像素，背景用主题底色），文件名同主图规则。
+  const onExport = () => {
+    setSaved("");
+    setFailed(false);
+    try {
+      const bg = THEMES[theme as keyof typeof THEMES]?.theme.backgroundColor;
+      const url = chart.current!.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: bg });
+      const title = (spec.option as { title?: { text?: unknown } }).title?.text;
+      const name = safeFilename(typeof title === "string" ? `${title}（字段编辑）` : undefined, "字段编辑图");
+      const saver = getPngSaver();
+      if (saver) saver(url, name).then(setSaved, () => setFailed(true));
+      else download(url, name);
+    } catch {
+      setFailed(true);
+    }
+  };
 
   if (!table) return <div className="flint-ed hint small">这张图的结构还原不出字段，暂不支持字段编辑。</div>;
 
@@ -175,6 +229,12 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
             {f.type === "Quantity" ? "#" : "Aa"} {f.name}
           </span>
         ))}
+        <label className="flint-opt">
+          <input type="checkbox" checked={labels} onChange={(e) => setLabels(e.target.checked)} />数值标签
+        </label>
+        <button type="button" className="flint-export" onClick={onExport}>导出 PNG</button>
+        {failed && <span className="warn small" role="alert">导出失败</span>}
+        {saved && <span className="hint small" role="status" title={saved}>已保存到 {saved}</span>}
         <label className="flint-type">
           图型
           <select aria-label="Flint 图型" value={chartType} onChange={(e) => setChartType(e.target.value)}>
@@ -196,6 +256,8 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
       </div>
       <div ref={el} className="flint-canvas" data-testid="flint-canvas" />
       <div className="hint small" ref={status} data-testid="flint-status" />
+      {table.source === "option" && <div className="hint small">这条是旧消息，只能从图上还原出类目、系列和数值三列；新出的图带完整的表。</div>}
+      {table.truncated && <div className="hint small">表太大，只带了前 {table.rows.length} 行、最多 20 列。</div>}
     </div>
   );
 }

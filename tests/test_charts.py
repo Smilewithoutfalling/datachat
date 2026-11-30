@@ -439,7 +439,8 @@ def test_x_kind_sits_beside_option_and_is_correct():
     assert [cat["x_kind"], tm["x_kind"], pie_tm["x_kind"], sc["x_kind"]] == ["category", "time", "time", "value"]
     assert set(X_KINDS) == {"category", "time", "value"}
     for spec in (cat, tm, pie_tm, sc):
-        assert list(spec) == ["v", "kind", "truncated", "x_kind", "option"] and "x_kind" not in spec["option"]
+        # 原型 proto/flint-edit：spec 末尾多一个可选的 table（出图用的 df），加字段不升版
+        assert list(spec) == ["v", "kind", "truncated", "x_kind", "option", "table"] and "x_kind" not in spec["option"]
 
 
 def test_validate_spec_checks_x_kind():
@@ -498,3 +499,44 @@ def test_schema_exports_display_contract():
     assert mod.chart_schema()["display"] == {"unsafe": DISPLAY_UNSAFE, "title_max": TITLE_MAX}
     with open(os.path.join(root, "ui", "web", "src", "generated", "chart_schema.json"), encoding="utf-8") as f:
         assert json.load(f)["display"] == {"unsafe": DISPLAY_UNSAFE, "title_max": TITLE_MAX}
+
+
+# ------------------------------------------------------------------ 原型：spec.table（字段编辑用）
+def test_table_carries_the_charted_frame():
+    from app.tools.charts import validate_spec
+    df = pd.DataFrame({"城市": ["北京", "上海"], "月份": pd.to_datetime(["2026-01-01", "2026-02-01"]),
+                       "销量": [3, float("nan")], "备注": ["a{b}", None]})
+    spec = build_option("bar", df, x="城市", y="销量")
+    t = spec["table"]
+    assert [c["name"] for c in t["columns"]] == ["城市", "月份", "销量", "备注"]
+    assert [c["type"] for c in t["columns"]] == ["Category", "DateTime", "Quantity", "Category"]
+    assert t["rows"] == [["北京", "2026-01-01", 3, "a｛b｝"], ["上海", "2026-02-01", None, None]]
+    assert t["truncated"] is False and validate_spec(spec) == []
+
+
+def test_table_series_index_becomes_first_column():
+    s = pd.Series([1, 2], index=pd.Index(["a", "b"], name="城"), name="v")
+    t = build_option("bar", s)["table"]
+    assert [c["name"] for c in t["columns"]] == ["城", "v"] and t["rows"] == [["a", 1], ["b", 2]]
+
+
+def test_table_is_capped():
+    from app.tools.charts import TABLE_MAX_CELLS, TABLE_MAX_COLS
+    df = pd.DataFrame({f"c{i}": range(400) for i in range(25)})
+    df["x"] = [f"k{i}" for i in range(400)]
+    t = build_option("bar", df.head(400), x="x", y="c0")["table"]
+    assert len(t["columns"]) == TABLE_MAX_COLS and len(t["rows"]) * len(t["columns"]) <= TABLE_MAX_CELLS
+    assert t["truncated"] is True
+
+
+def test_validate_rejects_bad_table():
+    from app.tools.charts import validate_spec
+    spec = build_option("bar", pd.DataFrame({"城": ["a", "b"], "v": [1, 2]}), x="城", y="v")
+    for bad in ({"columns": [], "rows": [], "truncated": False},
+                {"columns": [{"name": "a", "type": "Bogus"}], "rows": [], "truncated": False},
+                {"columns": [{"name": "a", "type": "Category"}], "rows": [["x", "y"]], "truncated": False},
+                {"columns": [{"name": "a", "type": "Category"}], "rows": [[{"k": 1}]], "truncated": False},
+                {"columns": [{"name": "a", "type": "Category"}], "rows": [["{x}"]], "truncated": False}):
+        assert validate_spec({**spec, "table": bad}), bad
+    legacy = {k: v for k, v in spec.items() if k != "table"}
+    assert validate_spec(legacy) == []
