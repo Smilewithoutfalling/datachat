@@ -1146,7 +1146,7 @@ A 组净效果（25 屏 360 高）：plot 区高度 −4px（nameGap 多占 4）
 另外还改了：`scripts/gen_ui_types.py` 与 `generated/chart_schema.json`（schema 加 table），以及两份夹具：`chart_fixtures.json`（856 KB → 1.32 MB）和 `kind_fixtures.json`（52 KB → 89 KB）。夹具变大是因为 spec 带了 table。夹具只被测试引用，不进产品包，但会让仓库变大。
 
 已定：
-1. **入口默认关**：结果卡图表工具栏的「字段编辑（试验）」按钮，只有 `localStorage["datachat.flint"] === "1"` 才显示。`React.lazy` 按需加载：首屏 JS 只多约 1.4 kB（gzip），Flint 块约 105 kB（gzip）。默认界面和 f4-visual 基线不变。
+1. **入口默认关**：结果卡图表工具栏的「字段编辑（试验）」按钮，只有 `localStorage["datachat.flint"] === "1"` 才显示。`React.lazy` 按需加载：首屏 JS 多 1.22 kB（gzip），Flint 块 104.94 kB（gzip），出处见 DEVLOG [233]。默认界面和 f4-visual 基线不变。
    - 验收：开关关闭时 f4-visual 截图不变（CI e2e）；开关为 1 时按钮出现并能打开编辑器，由 `f4-flint-inject.spec.ts` 覆盖（它走的就是开关打开的路径）。
 2. **数据：spec 带可选 `table`**：`build_option` 在 spec 上加 `table = {columns:[{name,type}], rows, truncated}`，类型只有 `Category` / `Quantity` / `DateTime`（`datetime64` 才算 DateTime，`Period` 算 Category）。出图用到的列（x、y、series）排在最前。上限：`TABLE_MAX_COLS=20`、`TABLE_MAX_CELLS=5000`、`TABLE_MAX_BYTES=256 KB`（每张图；每次执行最多 `MAX_CHARTS=4` 张）。`_check_table` 与 option 闸门对齐（结构、列名非空且不重复、字符串 ≤200、无控制字符、单元格类型与列类型一致、DateTime 为 ISO 日期）。自检不过就不带 table，图照出。exec 事件不带 table，只在 `result.charts` 存一份。`SPEC_VERSION` 不变（加的是可选字段）。旧消息没有 table 时，从 option 还原为类目、系列、数值三列，并显示提示。
    - 验收：`tests/test_charts.py` 的 `test_table_*`、`test_validate_rejects_bad_table`、`test_gate_table_parity`。
