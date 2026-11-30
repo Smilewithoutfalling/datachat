@@ -10,6 +10,7 @@ import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartSpec } from "./EChart";
 import "./flint.css";
+import { THEMES } from "./themes";
 
 installEcharts([BarChart, LineChart, PieChart, ScatterChart, GraphicComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent, CanvasRenderer]);
 
@@ -89,6 +90,27 @@ export function initialEncoding(spec: ChartSpec, t: Table): { chartType: string;
   return { chartType, enc: { x: cat[0], y: q[0], color: cat[1] } };
 }
 
+/** Flint 的 ECharts 输出不走主题（README：主题只作用于 Vega-Lite / Plotly），系列颜色按它自己的默认色板写死。
+ *  这里把它色板里的第 i 个颜色换成我们主题色板的第 i 个（顶层 color 也换），轴、网格等灰色不动。 */
+export function recolor(o: unknown, palette: readonly string[], text?: string): unknown {
+  const flint = (o as { color?: unknown }).color;
+  if (!Array.isArray(flint) || !palette.length) return o;
+  const map = new Map(flint.map((c, i) => [String(c).toLowerCase(), palette[i % palette.length]]));
+  const walk = (v: unknown): unknown => {
+    if (typeof v === "string") return map.get(v.toLowerCase()) ?? v;
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  const out: Record<string, unknown> = { ...(walk(o) as Record<string, unknown>), color: [...palette] };
+  // 图例标题是 Flint 用 graphic 画的文字，颜色写死成深灰；暗色主题下看不见，改成主题的图例文字色。
+  if (text && Array.isArray(out.graphic)) {
+    out.graphic = out.graphic.map((g: { type?: string; style?: Record<string, unknown> }) =>
+      g?.type === "text" ? { ...g, style: { ...g.style, fill: text } } : g);
+  }
+  return out;
+}
+
 /** 交给 Flint 编译。饼图在 Flint 里用 color（类别）+ size/theta（数值）——这里统一映射成它的通道名。 */
 export function compile(t: Table, chartType: string, enc: Partial<Record<Shelf, string>>, size: { width: number; height: number }) {
   const encodings: Record<string, { field: string }> = {};
@@ -127,7 +149,8 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
     let err = "";
     try {
       const opt = compile(table, chartType, enc, { width: el.current.clientWidth || 640, height: 300 });
-      chart.current.setOption(opt, { notMerge: true });
+      const th = THEMES[theme as keyof typeof THEMES]?.theme;
+      chart.current.setOption(recolor(opt, th?.color ?? [], th?.legend.textStyle.color) as Record<string, unknown>, { notMerge: true });
     } catch (e) {
       err = e instanceof Error ? e.message : String(e);
     }
