@@ -11819,7 +11819,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - 分支上重跑 update-e2e run 45957224370（head aed7a27）success：`old_session_id=3155de4938e14214ac0d2d519eb4bdb5`，升级后 `old_session_after_upgrade=True title=升级前会话`。
 - S 11-27 15:14 本机验收节点 2：「都正确了」，即旧会话在、版本号为 0.1.1。
 
-## [230] 2026-11-28 #149 更新地址改为固定的 update-channel · commit <待提交>
+## [230] 2026-11-28 #149 更新地址改为固定的 update-channel · commit 919d386（PR #173）
 
 - 回填：[229] = e926bfd（PR #172），PR CI tests 45957394479 success。
 - 问题：#149 只读审查实测发现，原 endpoint `releases/latest/download/latest.json` 返回 404。原因是仓库的「latest」Release 是 `holdout-2026-11-02`。CI 升级验收和 S 本机节点 2 用的都是 `DATACHAT_UPDATE_ENDPOINT` 指定的地址，所以没有测到这个默认地址。
@@ -11829,3 +11829,18 @@ S 11-25 授权小问题自定，按此口径执行。
   - 新增两个前置检查：只能从 master 触发；endpoint 必须是 update-channel。
 - 测试：`tests/test_desktop_installer.py` 钉住新的 endpoint，并新增检查 release.yml 含 master 守卫和通道步骤。
 - 已知限制：已装的 0.1.0 / 0.1.1 测试版里内置的仍是旧地址，这两个版本靠默认地址收不到更新。它们只是 pre-release 测试版，影响只限 S 本机。
+
+## [231] 2026-11-27 #139 ② 缓存判读落定：探针两轮 A/B 行为学证据，预算回落 230 万/轮（issue #139） · commit <待提交>
+
+（原编 [222]，#164 先合占用同号，按「后合者接号」重编为 [231]。）
+
+- 背景：#119 实锚后 ② 悬置「cache 真关还是只去记账」，DEVLOG [209] 三问网关方未回。评测侧行为学探针代答。
+- 方法：A=同一大提示连发（前缀可命中缓存），B=每发前缀置唯一 nonce（必全量 prefill）。两轮：a 3027 tok 交错（比值 0.88，信号稀释）；b 7527 tok 连发（**0.59，A 组除首发全部低于 B 组全部，完全分离**）。同时 26 发 prompt_tokens 全价、details 恒空，与 #119 互证：命中不记账。
+- 判读：**服务端前缀缓存仍在工作，11-23 变化是回包 schema 换栈后 cache 字段消失，不是缓存关停**。行为学证据非合同口径，网关方答复若冲突以其为准回改。
+- 落定：#139 ② 预算回落 **230 万 token/轮**，500 万翻倍占位撤销；成本警讯降级为「上报口径变化」。decisions-pending #139② 行同步更新。判读评论：issue #139 issuecomment-7206715178。
+- 归档：docs/eval/archives/cache-probe-139/（读数 JSON×2 + 探针脚本×2 + 评论正文，sha256 见下），供网关方答复冲突时复算。
+  - cache_probe_139.json 6d619c0e1550 / cache_probe_139b.json 22748005ba8e
+  - cache_probe_139.py e3e8493fc9fb / cache_probe_139b.py c5c25fc59f3f / issuecomment_body.md f267dd6e8c6b
+- 指纹：docs-only + archives，**不动任何指纹层，code/entry/judge/canary 四层不变，基线延续（本批自 #164 后的 master 直出）**。
+- 明确不做：不做缓存记账字段恢复（采集端 llm.py 改动属 A 组越界）；不等网关方答复悬置预算（判读已足够落定，答复冲突再回改）。
+
