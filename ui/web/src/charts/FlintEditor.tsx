@@ -102,8 +102,12 @@ export function initialEncoding(spec: ChartSpec, t: Table): { chartType: string;
   if (spec.kind === "scatter") return { chartType: "Scatter Plot", enc: { x: q[0], y: q[1], color: cat[0] } };
   const o = spec.option as { xAxis?: { name?: string }; series?: { name?: string }[] };
   const xName = t.fields.find((f) => f.name === o.xAxis?.name)?.name ?? cat[0];
-  const yName = t.fields.find((f) => f.type === "Quantity" && f.name === o.series?.[0]?.name)?.name ?? q[0];
-  const color = t.source === "option" ? cat.find((c) => c !== xName) : undefined;
+  const yAxisName = (o as { yAxis?: { name?: string } }).yAxis?.name;
+  const yName = t.fields.find((f) => f.type === "Quantity" && (f.name === o.series?.[0]?.name || f.name === yAxisName))?.name ?? q[0];
+  // 后端图有多个系列时，颜色取「值集合包含全部系列名」的那一列（table 来源）；option 还原时就是「系列」列。
+  const names = (o.series ?? []).map((x) => x.name).filter((n): n is string => typeof n === "string");
+  const color = t.source === "option" ? cat.find((c) => c !== xName)
+    : names.length > 1 ? cat.find((c) => c !== xName && names.every((n) => t.rows.some((r) => r[c] === n))) : undefined;
   const chartType = spec.kind === "line" ? "Line Chart" : spec.kind === "area" ? "Area Chart" : color ? "Grouped Bar Chart" : "Bar Chart";
   return { chartType, enc: { x: xName, y: yName, color } };
 }
@@ -139,12 +143,48 @@ export function withLabels(o: Record<string, unknown>, on: boolean, chartType: s
     series: o.series.map((s: Record<string, unknown>) => ({
       ...s,
       label: { ...(s.label as object), show: true, position: s.type === "pie" ? "outside" : inside ? "inside" : "top" },
+      // 折线 / 面积不画数据点时 ECharts 不画标签（Flint 默认 showSymbol: false、symbol: "none"），开标签时把点打开
+      ...(s.type === "line" ? { showSymbol: true, symbol: "circle", symbolSize: 5 } : {}),
     })),
   };
 }
 
+export type Agg = "sum" | "mean";
+export const AGG_LABEL: Record<Agg, string> = { sum: "求和", mean: "平均" };
+
+/** 先按「X + 颜色」（饼图只按颜色）分组汇总 Y，再交给 Flint。
+ *  原因：表里同一个 X 有多行时，Flint 的柱 / 饼会求和，折线 / 面积却只取第一行（实测北京 30+18 画成 30），
+ *  所以汇总由我们做，方式可选。散点不汇总（每行就是一个点）。null 不参与；全是 null 的组结果为 null。 */
+export function aggregate(rows: Row[], chartType: string, enc: Partial<Record<Shelf, string>>, how: Agg): { rows: Row[]; merged: number } {
+  const y = enc.y;
+  if (chartType === "Scatter Plot" || !y) return { rows, merged: 0 };
+  const keys = (chartType === "Pie Chart" ? [enc.color] : [enc.x, enc.color]).filter((k): k is string => !!k && k !== y);
+  const groups = new Map<string, { row: Row; sum: number; n: number }>();
+  for (const r of rows) {
+    const id = JSON.stringify(keys.map((k) => r[k] ?? null));
+    let g = groups.get(id);
+    if (!g) groups.set(id, (g = { row: Object.fromEntries(keys.map((k) => [k, r[k] ?? null])), sum: 0, n: 0 }));
+    const v = r[y];
+    if (typeof v === "number" && Number.isFinite(v)) {
+      g.sum += v;
+      g.n += 1;
+    }
+  }
+  const out = [...groups.values()].map((g) => ({ ...g.row, [y]: g.n ? (how === "sum" ? g.sum : g.sum / g.n) : null }));
+  return { rows: out, merged: rows.length - out.length };
+}
+
+/** 导出图的标题：字段没改过就用后端标题；改过就按字段生成，避免标题和图对不上。 */
+export function exportTitle(backend: unknown, changed: boolean, enc: Partial<Record<Shelf, string>>, how: Agg, chartType: string): string {
+  if (!changed && typeof backend === "string" && backend.trim()) return backend.trim();
+  const y = enc.y ? (chartType === "Scatter Plot" ? enc.y : `${enc.y}（${AGG_LABEL[how]}）`) : "";
+  const by = [chartType === "Pie Chart" ? undefined : enc.x, enc.color].filter(Boolean).join("、");
+  return [y, by && `按${by}`].filter(Boolean).join(" · ") || "字段编辑图";
+}
+
 /** 交给 Flint 编译。饼图在 Flint 里用 color（类别）+ size/theta（数值）——这里统一映射成它的通道名。 */
-export function compile(t: Table, chartType: string, enc: Partial<Record<Shelf, string>>, size: { width: number; height: number }) {
+export function compile(t: Table, chartType: string, enc: Partial<Record<Shelf, string>>, size: { width: number; height: number }, how: Agg = "sum") {
+  const agg = aggregate(t.rows, chartType, enc, how);
   const encodings: Record<string, { field: string }> = {};
   if (chartType === "Pie Chart") {
     if (enc.color) encodings.color = { field: enc.color };
@@ -154,11 +194,33 @@ export function compile(t: Table, chartType: string, enc: Partial<Record<Shelf, 
   }
   if (chartType === "Grouped Bar Chart" && enc.color) encodings.group = { field: enc.color };
   const sem: Record<string, string> = Object.fromEntries(t.fields.map((f) => [f.name, f.type]));
-  return assembleECharts({
-    data: { values: t.rows },
+  const option = assembleECharts({
+    data: { values: agg.rows },
     semantic_types: sem,
     chart_spec: { chartType, encodings, canvasSize: size },
   } as Parameters<typeof assembleECharts>[0]) as Record<string, unknown>;
+  return { option, merged: agg.merged };
+}
+
+/** 在图上方补一行标题（画布图像不含标题：Flint 的 ECharts 输出没有 title）。2 倍像素。标题文字用 fillText 画，不走富文本。 */
+async function withTitle(src: string, title: string, bg: string, color: string): Promise<string> {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const band = 64;
+  const c = document.createElement("canvas");
+  c.width = img.width;
+  c.height = img.height + band;
+  const g = c.getContext("2d")!;
+  g.fillStyle = bg;
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = color;
+  g.font = '600 30px -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(title, c.width / 2, band / 2 + 8, c.width - 48);
+  g.drawImage(img, 0, band);
+  return c.toDataURL("image/png");
 }
 
 export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: string }) {
@@ -167,6 +229,7 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
   const [chartType, setChartType] = useState(init0?.chartType ?? "Bar Chart");
   const [enc, setEnc] = useState<Partial<Record<Shelf, string>>>(init0?.enc ?? {});
   const [labels, setLabels] = useState(false);
+  const [how, setHow] = useState<Agg>("sum");
   const [saved, setSaved] = useState("");
   const [failed, setFailed] = useState(false);
   const status = useRef<HTMLDivElement>(null); // 编译耗时 / 失败原因直接写进 DOM，不进 state（避免 effect 里 setState）
@@ -183,8 +246,10 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
     if (!table || !chart.current || !el.current) return;
     const t0 = performance.now();
     let err = "";
+    let note = "";
     try {
-      const opt = compile(table, chartType, enc, { width: el.current.clientWidth || 640, height: 300 });
+      const { option: opt, merged } = compile(table, chartType, enc, { width: el.current.clientWidth || 640, height: 300 }, how);
+      note = merged > 0 ? ` · 同一分组有多行，已${AGG_LABEL[how]}合并 ${merged} 行` : "";
       const th = THEMES[theme as keyof typeof THEMES]?.theme;
       const themed = recolor(opt, th?.color ?? [], th?.legend.textStyle.color) as Record<string, unknown>;
       chart.current.setOption(withLabels(themed, labels, chartType), { notMerge: true });
@@ -192,18 +257,21 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
       err = e instanceof Error ? e.message : String(e);
     }
     if (status.current) status.current.textContent =
-      `由 Flint 编译 · ${table.rows.length} 行 · 编译加渲染 ${Math.round(performance.now() - t0)} ms${err ? ` · 失败：${err}` : ""}`;
-  }, [table, chartType, enc, theme, labels]);
+      `由 Flint 编译 · ${table.rows.length} 行 · 编译加渲染 ${Math.round(performance.now() - t0)} ms${note}${err ? ` · 失败：${err}` : ""}`;
+  }, [table, chartType, enc, theme, labels, how]);
 
   // 导出 PNG：屏幕上就是 Flint 编出来的那张，直接取画布（2 倍像素，背景用主题底色），文件名同主图规则。
-  const onExport = () => {
+  const onExport = async () => {
     setSaved("");
     setFailed(false);
     try {
-      const bg = THEMES[theme as keyof typeof THEMES]?.theme.backgroundColor;
-      const url = chart.current!.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: bg });
-      const title = (spec.option as { title?: { text?: unknown } }).title?.text;
-      const name = safeFilename(typeof title === "string" ? `${title}（字段编辑）` : undefined, "字段编辑图");
+      const th = THEMES[theme as keyof typeof THEMES]?.theme;
+      const backendTitle = (spec.option as { title?: { text?: unknown } }).title?.text;
+      const changed = chartType !== init0?.chartType || JSON.stringify(enc) !== JSON.stringify(init0?.enc) || how !== "sum";
+      const title = exportTitle(backendTitle, changed, enc, how, chartType);
+      const url = await withTitle(chart.current!.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: th?.backgroundColor }),
+        title, th?.backgroundColor ?? "#fff", th?.title.textStyle.color ?? "#1d1d1f");
+      const name = safeFilename(title, "字段编辑图");
       const saver = getPngSaver();
       if (saver) saver(url, name).then(setSaved, () => setFailed(true));
       else download(url, name);
@@ -235,6 +303,14 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
         <button type="button" className="flint-export" onClick={onExport}>导出 PNG</button>
         {failed && <span className="warn small" role="alert">导出失败</span>}
         {saved && <span className="hint small" role="status" title={saved}>已保存到 {saved}</span>}
+        {chartType !== "Scatter Plot" && (
+          <label className="flint-type">
+            汇总
+            <select aria-label="汇总方式" value={how} onChange={(e) => setHow(e.target.value as Agg)}>
+              {(Object.keys(AGG_LABEL) as Agg[]).map((a) => <option key={a} value={a}>{AGG_LABEL[a]}</option>)}
+            </select>
+          </label>
+        )}
         <label className="flint-type">
           图型
           <select aria-label="Flint 图型" value={chartType} onChange={(e) => setChartType(e.target.value)}>
