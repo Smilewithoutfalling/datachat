@@ -11829,3 +11829,22 @@ S 11-25 授权小问题自定，按此口径执行。
   - 新增两个前置检查：只能从 master 触发；endpoint 必须是 update-channel。
 - 测试：`tests/test_desktop_installer.py` 钉住新的 endpoint，并新增检查 release.yml 含 master 守卫和通道步骤。
 - 已知限制：已装的 0.1.0 / 0.1.1 测试版里内置的仍是旧地址，这两个版本靠默认地址收不到更新。它们只是 pre-release 测试版，影响只限 S 本机。
+
+## [231] 2026-11-30 原型 Genie 外壳：新首页、对话三点菜单、会话导出 HTML、预览表排序筛选（issue #175） · commit <待提交>（PR #174）
+
+- 回填：[230] = 919d386（PR #173），PR CI tests 46122288189 success、desktop 46122288208 success（head 5b77dda）。
+- 方案：`phase5-frontend.md`「原型 Genie 外壳（已定，待 S 评审）」，单独的 docs PR（分支 `docs/phase5-genie-shell`）。
+- 范围：后端只改 `app/server`（B 组，`code_sha12` 不变）。
+  - 首页与侧栏（`views/GenieHome.tsx`、`views/genie.css`），对话列表不分组。
+  - 对话三点菜单（重命名 / 导出 / 删除）、悬停 450 ms 信息卡（窄于 720 px 不显示）。
+  - 会话导出 HTML：`POST /sessions/{id}/export`（`app/server/session_export.py`），文本全部转义、无 `<script>`，前端传来的图非 PNG 或合计超 48 MB 返回 400。
+  - 预览表：列类型、列菜单；`GET /datasets/{id}/values`（最多 500 个值）、`POST /datasets/{id}/view`（前 50 行 + `matched_rows`）；表缓存 LRU 4 张，键含 name + mtime_ns + size。300,000 行 CSV 实测：values 首次 0.48 s、之后 0.027 s；view（城市=上海、金额降序）0.03–0.04 s，加缓存前约 0.24 s。
+- 审查后修：列值被截断（>500）时「全选 → 应用」会悄悄排除没列出的值 → 全选状态禁用「应用」并说明（S 11-30 选 a）。反例 `ui/web/src/views/preview-filter.test.tsx`（501 值；旧实现下失败，已实测）。
+- 测试改动（要看）：
+  - 18 个前端旧用例按新结构改写，部分断言删除或改写（`9bdc380`）。
+  - e2e：18 个 spec 的「上传」按钮改为 `exact: true`（和侧栏「上传数据」撞名）；`f4-starter` 按新首页改写，删掉「数据资产」相关断言；`f4-connections` / `f4-layout` 先进数据集页；`f3-inject` 改等 testid `ready`。
+  - 新增 `tests/test_proto_table_export.py`（6 个）、`preview-filter.test.tsx`（2 个）、`session-tip.test.tsx`（2 个）。
+  - a11y 回归已修：`.sess-meta` 原为 `display:none`，读屏丢数据集名，改为视觉隐藏。
+- 挂 BACKLOG：U7-1 横向滚动、U7-2 200 字截断比较。
+- 已知限制：全表视图只显示前 50 行、无分页；缓存只按张数不按字节；悬停卡没有表数；导出是 HTML（图依赖前端离屏渲染）；未测深色模式、真实 WebView。
+

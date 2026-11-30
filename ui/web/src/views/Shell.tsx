@@ -400,7 +400,7 @@ async function exportSession(c: Client, id: string): Promise<string> {
   return "已导出为 HTML";
 }
 
-function SessionRow({ s, active, dsName, onOpen, onRename, onDelete, onExport }: {
+export function SessionRow({ s, active, dsName, onOpen, onRename, onDelete, onExport }: {
   s: Session; active: boolean; dsName: string; onOpen: () => void; onRename: (t: string) => void; onDelete: () => void; onExport: () => void;
 }) {
   const [tip, setTip] = useState<{ top: number; left: number } | null>(null);

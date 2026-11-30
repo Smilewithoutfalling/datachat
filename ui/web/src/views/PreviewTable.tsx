@@ -33,6 +33,8 @@ function compare(a: Cell, b: Cell, num: boolean): number {
   return a.localeCompare(b, "zh-CN", { numeric: true });
 }
 
+const TRUNC_HINT = "值太多，只列出了一部分。全选无法覆盖没列出的值；要看全部请用「清除筛选」，要筛选请取消勾选不要的值。";
+
 type Counts = { rows: number; distinct: number; truncated: boolean; items: [string, number][] };
 
 function localCounts(values: Cell[], dtype: string): Counts {
@@ -51,6 +53,9 @@ function ColumnMenu({ name, data, sort, filter, onSort, onFilter, onClose, ancho
   // 已筛选时以筛选为准；否则全选（值还没回来时先空着，回来后由 key 重挂载）
   const [picked, setPicked] = useState<Set<string>>(() => new Set(filter ?? counts.map(([k]) => k)));
   const all = picked.size === counts.length;
+  // 值太多只列出一部分时（后端 values 截断），「全选 → 应用」只会选中列出来的值，悄悄排除没列出的行。
+  // 这种情况下禁用「应用」并说明（审查第 2 条，选 a）；取消勾选部分值后再应用，语义就是「只看勾选的值」，是对的。
+  const allTruncated = !!data?.truncated && all;
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const down = (e: MouseEvent) => !box.current?.contains(e.target as Node) && onClose();
@@ -90,9 +95,11 @@ function ColumnMenu({ name, data, sort, filter, onSort, onFilter, onClose, ancho
       </div>
       <div className="col-menu-foot">
         <button type="button" className="link" disabled={!filter} onClick={() => (onFilter(null), onClose())}>清除筛选</button>
-        <button type="button" className="primary" disabled={picked.size === 0 || !data}
-          onClick={() => (onFilter(all && !data?.truncated ? null : picked), onClose())}>应用</button>
+        <button type="button" className="primary" disabled={picked.size === 0 || !data || allTruncated}
+          title={allTruncated ? TRUNC_HINT : undefined}
+          onClick={() => (onFilter(all ? null : picked), onClose())}>应用</button>
       </div>
+      {allTruncated && <p className="col-menu-note" role="note" data-testid="col-trunc-note">{TRUNC_HINT}</p>}
     </div>
   );
 }
