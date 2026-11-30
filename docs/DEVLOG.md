@@ -11819,7 +11819,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - 分支上重跑 update-e2e run 45957224370（head aed7a27）success：`old_session_id=3155de4938e14214ac0d2d519eb4bdb5`，升级后 `old_session_after_upgrade=True title=升级前会话`。
 - S 11-27 15:14 本机验收节点 2：「都正确了」，即旧会话在、版本号为 0.1.1。
 
-## [230] 2026-11-28 #149 更新地址改为固定的 update-channel · commit <待提交>
+## [230] 2026-11-28 #149 更新地址改为固定的 update-channel · commit 919d386（PR #173）
 
 - 回填：[229] = e926bfd（PR #172），PR CI tests 45957394479 success。
 - 问题：#149 只读审查实测发现，原 endpoint `releases/latest/download/latest.json` 返回 404。原因是仓库的「latest」Release 是 `holdout-2026-11-02`。CI 升级验收和 S 本机节点 2 用的都是 `DATACHAT_UPDATE_ENDPOINT` 指定的地址，所以没有测到这个默认地址。
@@ -11845,6 +11845,6 @@ S 11-25 授权小问题自定，按此口径执行。
   - e2e：18 个 spec 的「上传」按钮改为 `exact: true`（和侧栏「上传数据」撞名）；`f4-starter` 按新首页改写，删掉「数据资产」相关断言；`f4-connections` / `f4-layout` 先进数据集页；`f3-inject` 改等 testid `ready`。
   - 新增 `tests/test_proto_table_export.py`（6 个）、`preview-filter.test.tsx`（2 个）、`session-tip.test.tsx`（2 个）。
   - a11y 回归已修：`.sess-meta` 原为 `display:none`，读屏丢数据集名，改为视觉隐藏。
-- 挂 BACKLOG：U7-1 横向滚动、U7-2 200 字截断比较。
+- 挂 BACKLOG：U7-1 横向滚动、U7-2 200 字截断比较、U7-3 全表视图无分页、U7-4 缓存不按字节（#176 评审补）。
 - 已知限制：全表视图只显示前 50 行、无分页；缓存只按张数不按字节；悬停卡没有表数；导出是 HTML（图依赖前端离屏渲染）；未测深色模式、真实 WebView。
 
