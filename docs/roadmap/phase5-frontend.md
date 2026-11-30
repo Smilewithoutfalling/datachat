@@ -1139,6 +1139,24 @@ A 组净效果（25 屏 360 高）：plot 区高度 −4px（nameGap 多占 4）
    - 验收：`tests/test_proto_table_export.py` 的 values / view / 缓存失效用例；vitest `preview-filter.test.tsx` 的 501 值反例（旧实现下该用例失败）。
 5. **不在本节**（挂 `docs/eval/BACKLOG.md`「原型 UI」）：U7-1 表格比卡片宽时的横向滚动；U7-2 超过 200 字的单元格按截断后的文本比较；U7-3 全表视图只显示前 50 行、无分页；U7-4 表缓存只按张数（4 张）不按字节。
 
+### 图表字段编辑（Flint，试验开关）（已定，待 S 评审；issue #178，实现 PR #177）
+
+后端改 `app/tools/charts.py`、`app/core/service.py`（A 组，`code_sha12` 变，要内网重跑评测）。前端引入 `flint-chart` 1.1.1（MIT，Microsoft，精确锁版本）。
+
+已定：
+1. **入口默认关**：结果卡图表工具栏的「字段编辑（试验）」按钮，只有 `localStorage["datachat.flint"] === "1"` 才显示。`React.lazy` 按需加载：首屏 JS 只多约 1.4 kB（gzip），Flint 块约 105 kB（gzip）。默认界面和 f4-visual 基线不变。
+   - 验收：开关关闭时 f4-visual 截图不变（CI e2e）。
+2. **数据：spec 带可选 `table`**：`build_option` 在 spec 上加 `table = {columns:[{name,type}], rows, truncated}`，类型只有 `Category` / `Quantity` / `DateTime`（`datetime64` 才算 DateTime，`Period` 算 Category）。出图用到的列（x、y、series）排在最前。上限：`TABLE_MAX_COLS=20`、`TABLE_MAX_CELLS=5000`、`TABLE_MAX_BYTES=256 KB`（每张图；每次执行最多 `MAX_CHARTS=4` 张）。`_check_table` 与 option 闸门对齐（结构、列名非空且不重复、字符串 ≤200、无控制字符、单元格类型与列类型一致、DateTime 为 ISO 日期）。自检不过就不带 table，图照出。exec 事件不带 table，只在 `result.charts` 存一份。`SPEC_VERSION` 不变（加的是可选字段）。旧消息没有 table 时，从 option 还原为类目、系列、数值三列，并显示提示。
+   - 验收：`tests/test_charts.py` 的 `test_table_*`、`test_validate_rejects_bad_table`、`test_gate_table_parity`。
+3. **编译链（审查 H1）**：Flint `assembleECharts` → JSON 往返（去掉函数和 `_` 开头的内部字段）→ 换成当前主题色板（只换键名为 `color` 的值）→ 数值标签 → 与 `prepare` 共用的 `cleanup`（删 `BANNED_KEYS` 里的 formatter / rich / graphic 等，删顶层 color，tooltip 强制 richText）。屏幕和导出只用这一个结果。不注册 `GraphicComponent`。THREAT_MODEL §2.3a。
+   - 验收：`FlintEditor.test.ts`「注入（审查 H1）」覆盖 7 种图型 × 数值标签开关；e2e `f4-flint-inject.spec.ts`（真实产品路径，3 张图 × 7 种图型 × 标签开关，每种悬停 10 个点；断言不执行，不新增 img / svg / script / iframe，无 on* 属性，无弹窗，无 CSP 违规）。反向对照：把 buildOption 改回直接用 Flint 原始 option，这条用例抓到 962 条 img@onerror / svg@onload（2026-11-30 实测）。
+4. **汇总由我们做**：Flint 对重复 X 的处理不一致（柱、饼求和，折线只取第一行）。所以先按 X + 颜色分组汇总，再交给 Flint（饼图只按颜色分组，散点不汇总），汇总方式有求和和平均，null 不参与。
+   - 验收：`FlintEditor.test.ts`「汇总」。
+5. **图型与导出**：7 种图型（柱、分组柱、堆叠柱、折线、面积、饼、散点），数值标签可开关（折线开标签时显示点）。导出 PNG 为 2 倍像素，背景用主题底色，用 canvas `fillText` 加标题带。文件名格式如「销量（求和） · 按城市.png」。
+   - 验收：`FlintEditor.test.ts`「导出标题」。
+6. **不在本节**（挂 `docs/eval/BACKLOG.md`「原型 UI」）：U7-5 会话导出 HTML 读 table（目前字段编辑后的图不进导出）；U7-6 标记卡（开关、轴名等）接到字段编辑图。另外，Flint 主题只映射色板，不使用 ECharts 主题。
+7. **合入条件**：内网回归评测（`code_sha12` 旧值 → 新值登记进 DEVLOG，对照基线 195/202，owner S）；#150 许可证附录；只读审查复核。
+
 ## 7. 与前端并行，不在 F 路径上
 - 错误文案脱敏（THREAT_MODEL T11）：单独一个 PR，F2 之后做；先定规则再改阶段 3/4 的代码。
 - A1 自动复跑规则：单独一个闸门 PR，赶在下一次跑闸门之前做（比如验证 B70 时）。方案见下文「A1 错题自动复跑」。
