@@ -1,7 +1,9 @@
 # 阶段 6 D3 升级验收（phase6-desktop.md §4 验收，issue #149）：在干净的 runner 上装旧版 → 让它检查更新 →
 # 装上新版 → 版本号变了、安装目录和数据文件夹不变、旧会话还在。
 # 先用 release.yml 发两个 pre-release（例如 v0.1.0、v0.1.1），再手动运行本工作流。
-# pre-release 不是 GitHub 的「latest」，所以用 DATACHAT_UPDATE_ENDPOINT 指向新版那个 Release 的 latest.json；
+# endpoint=release（默认）：用 DATACHAT_UPDATE_ENDPOINT 指向新版那个 Release 的 latest.json（测试版也能测）；
+# endpoint=default（#181）：不设任何环境变量，走旧版内置的默认地址 update-channel，
+#   要求新版已正式发布（update-channel 的 latest.json 已是新版），旧版至少是 0.1.2（第一个内置该地址的版本）。
 # 安装包签名仍由旧版内置的公钥校验（update.rs）。
 name: update-e2e
 
@@ -14,6 +16,11 @@ on:
       new_tag:
         description: "新版 Release tag（例如 v0.1.1）"
         required: true
+      endpoint:
+        description: "release = 环境变量指向新版 Release；default = 不设环境变量，走内置默认地址（#181）"
+        type: choice
+        options: [release, default]
+        default: release
 
 permissions:
   contents: read
@@ -29,6 +36,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OLD: ${{ inputs.old_tag }}
           NEW: ${{ inputs.new_tag }}
+          ENDPOINT_MODE: ${{ inputs.endpoint }}
         run: |
           $ErrorActionPreference = "Stop"
           $rep = "update-e2e.txt"
@@ -80,11 +88,24 @@ jobs:
           "db_before=$dbHash0" | Tee-Object -FilePath $rep -Append
 
           # 检查更新并安装（passive，带 /UPDATE；本进程交给安装器后退出，不自动重启）
-          $env:DATACHAT_UPDATE_ENDPOINT = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:NEW/latest.json"
+          if ($env:ENDPOINT_MODE -eq "default") {
+            # #181：不设 DATACHAT_UPDATE_ENDPOINT，旧版只能查内置的 update-channel；先确认通道上已经是新版
+            Remove-Item Env:DATACHAT_UPDATE_ENDPOINT -ErrorAction SilentlyContinue
+            foreach ($scope in "User", "Machine") {
+              if ([Environment]::GetEnvironmentVariable("DATACHAT_UPDATE_ENDPOINT", $scope)) { throw "$scope 级环境变量设了 DATACHAT_UPDATE_ENDPOINT" }
+            }
+            $chan = Invoke-RestMethod "https://github.com/$env:GITHUB_REPOSITORY/releases/download/update-channel/latest.json"
+            "endpoint=default channel_version=$($chan.version)" | Tee-Object -FilePath $rep -Append
+            if ("v$($chan.version)" -ne $env:NEW) { throw "update-channel 上是 $($chan.version)，不是 $env:NEW（新版还没正式发布？）" }
+          } else {
+            $env:DATACHAT_UPDATE_ENDPOINT = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:NEW/latest.json"
+            "endpoint=release url=$env:DATACHAT_UPDATE_ENDPOINT" | Tee-Object -FilePath $rep -Append
+          }
           $p = Start-Process $exe.FullName -ArgumentList "--smoke-update", "$PWD\update.json" -Wait -PassThru
           Get-Content update.json | Tee-Object -FilePath $rep -Append
           if ($p.ExitCode -ne 0) { throw "--smoke-update 退出码 $($p.ExitCode)（2 = 没查到更新，1 = 出错）" }
           $want = (Get-Content update.json -Raw | ConvertFrom-Json).version
+          if ("v$want" -ne $env:NEW) { throw "查到的更新是 $want，不是 $env:NEW" }
           for ($i = 0; $i -lt 120; $i++) {
             $v1 = (Get-ItemProperty $uk -ErrorAction SilentlyContinue).DisplayVersion
             if ($v1 -eq $want -and -not (Get-Process -Name "*setup*" -ErrorAction SilentlyContinue)) { break }
