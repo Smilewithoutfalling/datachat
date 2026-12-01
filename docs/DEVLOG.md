@@ -11986,4 +11986,5 @@ S 11-25 授权小问题自定，按此口径执行。
 - 已删 7 个远端分支（chore/149-v012、docs/phase5-flint、docs/phase5-genie-shell、proto/flint-edit、proto/genie-shell、feat/181-default-endpoint、docs/181-devlog），删前核对各分支 head 都等于对应已合并 PR（#180、#179、#176、#177、#174、#182、#183）的 head。
 - `tests/test_desktop_installer.py`：`test_signing_workflows_pin_third_party_actions` 把 licenses.yml 加进检查范围，放过本仓库 `./.github/workflows/` 引用；新增 `test_release_runs_license_gate_first_without_secrets`（闸门 job 不写 secrets、release `needs: licenses`）、`test_updater_requires_signed_version`。
 - 本机：test_desktop_installer + test_license_gate + test_gen_update_key 共 59 passed。全量交给 CI。
+- CI 首跑（9fcc3cf）licenses run 46649556640 红在「NOTICES 是否最新」：间接依赖 opentelemetry-api 1.45.2→1.45.3（没锁版本，上游发了新版），闸门本身放行。按 S 12-01 21:09 同意，NOTICES 换成该 run 工件 licenses-report（15489688060）的 out-notices.txt；锁版本另开 issue。
 - 未做：requireSignedVersion 真正拦截的实测要等两版都开了这一项之后跑 update-e2e；提示条位置等 S 本机看界面再定；U7-5、U7-6 按「方案先行」先写 phase5 方案。
