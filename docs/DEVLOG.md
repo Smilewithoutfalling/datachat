@@ -11896,7 +11896,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - 下一步（S 2026-12-01 同意）：合入后从 master 手动跑 release，不勾 prerelease，这是第一次正式发布。发完核对 `releases/download/update-channel/latest.json` 返回 200，且 version 为 0.1.2，再按 #149 验收关单。
 - 已知限制（同 [230]）：已装的 0.1.0 / 0.1.1 测试版内置的是旧地址，靠默认地址收不到这次更新。
 
-## [235] 2026-12-01 #181 默认地址升级验收的 CI 变体 + 发版工作流加固，版本号 0.1.3 · commit <待提交>
+## [235] 2026-12-01 #181 默认地址升级验收的 CI 变体 + 发版工作流加固，版本号 0.1.3 · commit 9a43c28（PR #182）
 
 - 回填：[234] = 32751b9（PR #180），PR CI（head 5bae384）desktop 46560092595、tests 46560092486 均 success。正式发布 v0.1.2：release run 46562083507（workflow_dispatch，master，head 32751b9，success）。2026-12-01 实测 update-channel 的 latest.json：version 0.1.2，pub_date 为 RFC 3339 格式，windows-x86_64 带 signature 和 url。
 - `update-e2e.yml` 新增输入 `endpoint`（release / default，默认 release，行为与原来一致）。default 时：
@@ -11914,8 +11914,12 @@ S 11-25 授权小问题自定，按此口径执行。
   - `test_release_refuses_existing_tag`
   - `test_update_e2e_has_default_endpoint_variant`
 - 本机：该文件 18 passed，三个 workflow 的 YAML 可解析。全量交给 CI。
-- 下一步（需 S 同意）：
-  1. 合入后从 master 跑 release，不勾 prerelease，发 0.1.3；
-  2. 跑 update-e2e，参数 old_tag=v0.1.2、new_tag=v0.1.3、endpoint=default；
-  3. S 本机验证；
-  4. 按 #181 关单。
+- PR CI（head 7148067）：desktop 46565513129、tests 46565513174，均 success。sidecar 因 paths 过滤未触发。
+- #181 验收结果（S 同意后逐步执行）：
+  1. 正式发布 v0.1.3：release run 46567794749（workflow_dispatch，master，head 9a43c28，success）。update-channel 的 latest.json：version 0.1.3，pub_date 2026-12-01T03:26:12Z，windows-x86_64 带 signature。
+  2. update-e2e：run 46568561108（old_tag=v0.1.2，new_tag=v0.1.3，endpoint=default；workflow_dispatch，head 9a43c28，success；job 142373635175）。日志：
+     - `endpoint=default channel_version=0.1.3`
+     - `old_version=0.1.2` → `new_version=0.1.3`
+     - `same_dir=True`，`reg_datadir` 不变
+     - `old_session_after_upgrade=True title=升级前会话`
+  3. S 本机：已装 0.1.2，不设环境变量，走默认地址升级到 0.1.3 成功。S 于 2026-12-01 13:39 北京时间（05:39 UTC）确认。
