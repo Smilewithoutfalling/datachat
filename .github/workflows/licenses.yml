@@ -80,6 +80,7 @@ jobs:
           python scripts/licenses/notices.py --py lic-py.json --js lic-js-canary.json --rs lic-rs.json --check
           if ($LASTEXITCODE -ne 1) { throw "注入 GPL-3.0 后闸门没红（exit=$LASTEXITCODE）" }
           Write-Host "注入 GPL-3.0 → 闸门红（预期）"
+          exit 0
 
       - name: 闸门
         run: |
