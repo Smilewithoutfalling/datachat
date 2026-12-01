@@ -49,6 +49,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: cargo-about-0.9.3
+          workspaces: desktop/src-tauri
 
       - name: Python：干净 venv 只装运行依赖 + 打包依赖，pip-licenses
         run: |
@@ -68,7 +69,7 @@ jobs:
 
       - name: Rust：cargo-about（只算 x86_64-pc-windows-msvc）
         run: |
-          cargo install cargo-about --locked --version 0.9.3
+          cargo install cargo-about --locked --version 0.9.3 --features cli
           if ($LASTEXITCODE -ne 0) { throw "cargo install cargo-about 失败" }
           cargo about generate --format json -c scripts/licenses/about.toml -m desktop/src-tauri/Cargo.toml -o lic-rs.json
           if ($LASTEXITCODE -ne 0) { throw "cargo about 失败" }
