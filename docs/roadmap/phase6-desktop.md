@@ -157,9 +157,17 @@ S 定：**目前只在自己的电脑上安装使用，不对外分发**，§1 �
 
 ## 5. D4 依赖许可证审计
 
-1. 三套依赖各用一个工具：Python 用 `pip-licenses`（只扫 requirements.txt 的运行依赖，不扫 dev），前端用 `license-checker`（只扫 production），Rust 用 `cargo-about`。产出 `THIRD_PARTY_NOTICES.txt`，打进安装包，在设置页「关于」里能打开。
+1. 三套依赖各用一个工具：Python 用 `pip-licenses`（只扫 requirements.txt 的运行依赖，不扫 dev），前端用 `license-checker`（只扫 production），Rust 用 `cargo-about`。产出 `THIRD_PARTY_NOTICES.txt`，打进安装包（放在安装目录）。~~在设置页「关于」里能打开~~：S 2026-12-01 14:56 北京决定不做应用内入口（#150 评论 7303469679）。
 2. CI 闸门：出现 GPL / AGPL / LGPL / SSPL / 未知许可证就红，例外要逐条写进白名单并说明理由。已知的一条：PyInstaller 本体是 GPL，但带 bootloader 例外，打出来的程序不受 GPL 约束，写进白名单。
 3. 我先跑一遍出结果，有问题的依赖在方案评审时一并处理。
+4. **实施（#150，DEVLOG [236]）**：
+   - 闸门规则和白名单写在 `scripts/licenses/notices.py`：ALLOWED 是许可证白名单；EXCEPTIONS 是逐包例外，每条写明理由。
+   - CI 是 `.github/workflows/licenses.yml`，在 windows-latest 上跑，每次先做一遍「注入 GPL 必须红」的自测。
+   - S 2026-12-01 同意的放行：
+     - MPL-2.0：不改源文件，NOTICES 写明许可证和源码地址。
+     - OR 表达式取宽松分支。
+     - 宽松但少见的许可证：Unlicense、0BSD、CC0、MIT-0、Zlib、Unicode-3.0、CDLA-Permissive-2.0、MIT-CMU、PSF、CNRI-Python。
+     - PyInstaller 进例外（bootloader 例外）。
 
 ## 6. D5 代码签名（前置事项，S 或有主体的一方办）
 
@@ -185,7 +193,7 @@ S 定：**目前只在自己的电脑上安装使用，不对外分发**，§1 �
 | D1 | 壳 spike → 实现 + CI 安装冒烟 | 实现 PR 1 | 本机装一次，走 ①② |
 | D2 | 首次启动 + (a) 提示 + README 安装一节 | 并进实现 PR 1 | 同上 |
 | D3 | 自动更新 + release 工作流 | 实现 PR 2 | 粘贴 Secret；本机验一次升级 |
-| D4 | 许可证审计 + 关于页 | 并进实现 PR 2 | 看一眼白名单 |
+| D4 | 许可证审计 + ~~关于页~~（S 12-01 14:56 决定不做，NOTICES 只放安装目录） | 并进实现 PR 2 | 看一眼白名单 |
 | D5 | 签名 | 等主体 | 申请证书 |
 
 工作方式的偏离：沙箱是 aarch64 Linux，**Windows 的 Tauri 打包只能在 CI 上跑**，所以每改一次壳都要等一轮 windows-latest 构建，预计 10~15 分钟（Rust 首次编译慢，之后靠 cache）。Rust 部分我本地只能做 `cargo check` 级别的检查。
