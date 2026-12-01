@@ -6,6 +6,7 @@ name: licenses
 
 on:
   workflow_dispatch:
+  workflow_call:  # release.yml 发版前先跑本闸门（S 12-01 定：拦在最靠近发版的地方）
   pull_request:
     paths:
       - "requirements.txt"
@@ -20,7 +21,7 @@ on:
       - ".github/workflows/licenses.yml"
 
 concurrency:
-  group: licenses-${{ github.ref }}
+  group: licenses-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:

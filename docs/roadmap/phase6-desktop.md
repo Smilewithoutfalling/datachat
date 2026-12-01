@@ -150,8 +150,8 @@ S 定：**目前只在自己的电脑上安装使用，不对外分发**，§1 �
   - pre-release 不算 GitHub 的「latest」，所以测试时用 `DATACHAT_UPDATE_ENDPOINT` 指向新版的 latest.json。这个变量只能换地址，换不了包：签名仍由内置公钥校验。
   - **更新通道（S 11-28 定，偏离第 1 条的「Releases 的 latest.json」）**：endpoint 改为固定地址 `releases/download/update-channel/latest.json`，不用 `releases/latest/...`。原因：仓库里别的 Release（`holdout-2026-11-02`）占着 GitHub 的「latest」，旧地址实测 404。release 工作流只在正式发布（不勾 prerelease）时把 latest.json 覆盖到 `update-channel`；`update-channel` 本身标成 pre-release，不抢「latest」。release 工作流只允许从 master 触发。
   - desktop.yml 的 PR 冒烟加一段 `--smoke-update`。
-- **#148 留下的 B5（旧版默认安装的用户）**：自动更新会装回原来的 `%LOCALAPPDATA%\DataChat`，两个目录继续重叠。不影响数据：安装器只覆盖程序文件，从不删除数据。只有勾选删除后卸载、再重装，才会真正分开。
-- **暂不做**：`requireSignedVersion`（防降级）。它要求签名里带版本号，还需要核实 tauri-cli 2.12.6 的签名里有没有这一项，留作后续。
+- **#148 留下的 B5（旧版默认安装的用户）**：自动更新会装回原来的 `%LOCALAPPDATA%\DataChat`，两个目录继续重叠。不影响数据：安装器只覆盖程序文件，从不删除数据。只有勾选删除后卸载、再重装，才会真正分开，**但勾选删除会删掉数据库**：卸载器会删掉数据文件夹里的 `datachat.db`（含 -wal/-shm/-journal）、`datasets\`、`charts\`、`server.log`，历史会话和上传的数据集都没了。实测：desktop run 46604052635（job 142492209538）⑤ 段 `deletedata_db_gone=True datasets_gone=True charts_gone=True log_gone=True unrelated_kept=True`（S 12-01 定用实验裁决）。所以想分开又要保留历史，要先把这四项拷出来，卸载重装、在数据文件夹页选好新文件夹后再拷回去；不在乎重叠的话什么都不用做。
+- **`requireSignedVersion`（防降级）：已开（S 12-01 定）**。`tauri.conf.json` 的 `plugins.updater.requireSignedVersion = true`（tauri-plugin-updater 2.14.1，2.12.0 起支持）：签名的 trusted comment 里的版本号必须和 latest.json 声明的版本一致，否则拒绝更新，防止有人把旧版的包和签名配上更高的版本号来降级。已核：v0.1.2、v0.1.3 的签名都带 `version:`（tauri-cli 2.12.6 自动写入）。release.yml 在版本检查一步断言这一项为 true。生效范围：装了开启此项那一版之后的客户端；之前已装的版本照旧不校验。
 
 **验收**：CI 发两个版本（v0.1.0 → v0.1.1 的测试 Release，标为 pre-release），在 runner 上装旧版 → 让它检查更新 → 装上新版 → 版本号变了、旧会话还在。S 本机手动验证一次。
 

@@ -11924,7 +11924,7 @@ S 11-25 授权小问题自定，按此口径执行。
      - `old_session_after_upgrade=True title=升级前会话`
   3. S 本机：已装 0.1.2，不设环境变量，走默认地址升级到 0.1.3 成功。S 于 2026-12-01 13:39 北京时间（05:39 UTC）确认。
 
-## [236] 2026-12-01 #150 依赖许可证审计：CI 闸门 + THIRD_PARTY_NOTICES 打进安装包 · commit <待提交>
+## [236] 2026-12-01 #150 依赖许可证审计：CI 闸门 + THIRD_PARTY_NOTICES 打进安装包 · commit 2941ce9（PR #184）
 
 - 节点 1：三套报告首跑完成，问题依赖已于 12-01 14:12 北京交 S。S 14:26 同意放行这几类：PyInstaller 进例外；MPL-2.0；OR 表达式取宽松分支；宽松但少见的许可证。
   - 没有 GPL、AGPL、SSPL 类的运行时依赖，也没有未知许可证。
@@ -11972,3 +11972,19 @@ S 11-25 授权小问题自定，按此口径执行。
   - 测试 29 → 36 条。
   - 审查提到 pywin32-ctypes 被列进 NOTICES，核过这是对的：它是 requirements.txt:23 里 keyring 在 Windows 上的运行时依赖，所以不改。
   - 「;」一律当任选：本来是实施方的推断，S 12-01 16:06 北京同意。现在只命中 hooks-contrib 和一个「Apache; MIT」。
+
+## [237] 2026-12-01 收尾小项：防降级开关、发版前许可证闸门、清测试私钥、phase6 B5 实测更正、BACKLOG D6-1 · commit <待提交>
+
+- 回填：[236] = 2941ce9（PR #184），最终 head 708b807 的 licenses 46604052429、desktop 46604052635、tests 46604052525 均 success。
+- 依据：S 12-01 16:58 北京转来的逐项建议，并说「可以开始动手」。
+- `tauri.conf.json`：`plugins.updater.requireSignedVersion = true`。已核 v0.1.2、v0.1.3 的签名 trusted comment 都带 `version:`；Cargo.lock 里 tauri-plugin-updater 是 2.14.1（2.12.0 起支持）。phase6 §4「暂不做」改为「已开」。
+- `release.yml`：新 job `licenses` 调用 licenses.yml（加了 `workflow_call`），`release` job `needs: licenses`，闸门红就不发版；版本检查一步断言 requireSignedVersion 为 true。licenses.yml 的 concurrency 组名加上 `github.workflow`，免得被调用时和 PR 触发的组撞名。push master 触发没加（S 12-01：可缓，改依赖走 PR 的路径已覆盖）。
+- `tests/test_gen_update_key.py`：删掉 tauri 生成的一次性测试私钥和公钥，改为对照格式常量（第一行、158 字节、KDF 参数）。代价：少了「直接读 tauri 生成的私钥」那条交叉核对，这条核对在 [226] 做过并留了记录。旧私钥仍在 git 历史里；它只用于格式对照、口令为空、没签过任何发布，不改历史。
+- phase6 §4 B5 那句「勾选删除后卸载、再重装才会分开」补上实测：勾选删除会删掉 datachat.db、datasets、charts、server.log（desktop run 46604052635 ⑤ 段 `deletedata_db_gone=True …`），要保留历史得先拷出来。这条 CI 用的是自选数据文件夹，不是 B5 那种和安装目录重叠的情况；hooks.nsh 的删除逻辑对两者相同。
+- BACKLOG 新增「桌面端」一节，D6-1：自动更新的 CI 只覆盖冒烟路径。
+- 核过不用做的：result.py:117 早已在 [43]（ff7b8dc，PR #55）修了，是我清单过时；#148 评论 7208241871 原文就是「⓪」，「⑰」只出现在我 11-27 的聊天汇报里，评论不用改；Genie 预览表 >500 值全选漏行已在 [232] 修了（S 11-30 选 a：截断时禁用「应用」），我清单写成「已知未修」是错的。
+- 已删 7 个远端分支（chore/149-v012、docs/phase5-flint、docs/phase5-genie-shell、proto/flint-edit、proto/genie-shell、feat/181-default-endpoint、docs/181-devlog），删前核对各分支 head 都等于对应已合并 PR（#180、#179、#176、#177、#174、#182、#183）的 head。
+- `tests/test_desktop_installer.py`：`test_signing_workflows_pin_third_party_actions` 把 licenses.yml 加进检查范围，放过本仓库 `./.github/workflows/` 引用；新增 `test_release_runs_license_gate_first_without_secrets`（闸门 job 不写 secrets、release `needs: licenses`）、`test_updater_requires_signed_version`。
+- 本机：test_desktop_installer + test_license_gate + test_gen_update_key 共 59 passed。全量交给 CI。
+- CI 首跑（9fcc3cf）licenses run 46649556640 红在「NOTICES 是否最新」：间接依赖 opentelemetry-api 1.45.2→1.45.3（没锁版本，上游发了新版），闸门本身放行。按 S 12-01 21:09 同意，NOTICES 换成该 run 工件 licenses-report（15489688060）的 out-notices.txt；锁版本另开 issue。
+- 未做：requireSignedVersion 真正拦截的实测要等两版都开了这一项之后跑 update-e2e；提示条位置等 S 本机看界面再定；U7-5、U7-6 按「方案先行」先写 phase5 方案。

@@ -57,7 +57,7 @@ MPL-2.0 组件未经修改，源码见各项目地址。本文件由 scripts/lic
 - numpy 2.4.6  [BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0]  https://numpy.org  （全文 #9120d7091cd3）
 - openai 3.26.1  [Apache-2.0]  https://github.com/openai/openai-python  （全文 #7d52eae0c2f0）
 - openpyxl 3.1.5  [MIT License]  https://openpyxl.readthedocs.io  （全文 #f8c13d10da2c）
-- opentelemetry-api 1.45.2  [Apache-2.0]  https://github.com/open-telemetry/opentelemetry-python/tree/main/opentelemetry-api  （全文 #283ea6cc2997）
+- opentelemetry-api 1.45.3  [Apache-2.0]  https://github.com/open-telemetry/opentelemetry-python/tree/main/opentelemetry-api  （全文 #283ea6cc2997）
 - orjson 3.13.0  [MPL-2.0 AND (Apache-2.0 OR MIT)]  https://github.com/ijl/orjson  （全文 #954f335b8baf）
 - ormsgpack 1.13.1  [Apache-2.0 OR MIT]  https://github.com/ormsgpack/ormsgpack  （全文 #954f335b8baf）
 - packaging 26.4  [Apache-2.0 OR BSD-2-Clause]  https://github.com/pypa/packaging  （全文 #e4dce5f35b25）
@@ -1046,7 +1046,7 @@ THE SOFTWARE.
 
 
 ---------------------------------------------------------------- #283ea6cc2997
-适用于：opentelemetry-api 1.45.2, python-multipart 0.0.32, rank-bm25 0.2.2, tenacity 9.2.1
+适用于：opentelemetry-api 1.45.3, python-multipart 0.0.32, rank-bm25 0.2.2, tenacity 9.2.1
 
 Apache License
                            Version 2.0, January 2004

@@ -30,7 +30,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  licenses:  # 许可证闸门（#150）先过，红了不发版
+    uses: ./.github/workflows/licenses.yml
+
   release:
+    needs: licenses
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -50,6 +54,7 @@ jobs:
           $tag = "v$v"
           if ($env:GITHUB_REF -ne "refs/heads/master") { throw "只能从 master 发版（当前 $env:GITHUB_REF）" }
           if ($conf.plugins.updater.endpoints -notcontains "https://github.com/$env:GITHUB_REPOSITORY/releases/download/update-channel/latest.json") { throw "更新地址不是 update-channel" }
+          if ($conf.plugins.updater.requireSignedVersion -ne $true) { throw "plugins.updater.requireSignedVersion 必须为 true（防降级，S 12-01 定）" }
           if (-not $conf.plugins.updater.pubkey) { throw "tauri.conf.json 的 plugins.updater.pubkey 还是空的" }
           if ($env:HAS_KEY -ne "true") { throw "缺少 Secret TAURI_SIGNING_PRIVATE_KEY" }
           gh release view $tag 2>$null

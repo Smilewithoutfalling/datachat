@@ -4,7 +4,6 @@
 """
 import base64
 import importlib.util
-import sys
 from pathlib import Path
 
 import pytest
@@ -14,30 +13,22 @@ _spec = importlib.util.spec_from_file_location("gen_update_key", ROOT / "scripts
 g = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(g)
 
-# 一次性测试密钥：tauri signer generate --ci -p "" 生成（口令为空），只用于格式对照，不用于任何发布。
-TAURI_SK = "dW50cnVzdGVkIGNvbW1lbnQ6IHJzaWduIGVuY3J5cHRlZCBzZWNyZXQga2V5ClJXUlRZMEl5Q0laenZPemVqUDF3TW1Sbzhab2dZeC9EZnhkV2pMUWNURzM3K1VPQjkrRUFBQkFBQUFBQUFBQUFBQUlBQUFBQVRZRUxkbXd0dnF1VGFuWmtRQjRFY2RaVG9jZ0pHZnRsS1ZUVFoxZnpnWVNhZC9ZVHAwcm5tSGpSTVp2V25HZ2pJT2dmVXZlUXV6bmxlS2tpNHNmWUkvblpLc3JQRVVrT0JmbFUxWm1YempjOEZDTnNRUWZGUHBYNlJEVkhMQ08xZzJRb1VVUzJrNm89Cg=="
-TAURI_PK = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg1N0ZEOEMzNjFGNDhENTIKUldSU2pmUmh3OWgvaFJtL1dDaTZvRi9YeFpMTnN6RUZxTFJ1Z2syL3ZOa0taeDFWVVpLTW9ZSm8K"
-
-
-def test_reads_tauri_generated_key_and_matches_its_public_key():
-    key_id, seed = g.read_secret(TAURI_SK, "")
-    pk_raw = base64.b64decode(base64.b64decode(TAURI_PK).decode().splitlines()[1])
-    assert pk_raw[:2] == b"Ed" and pk_raw[2:10] == key_id
-    assert g.ed25519_public(seed) == pk_raw[10:]
-    raw = base64.b64decode(base64.b64decode(TAURI_SK).decode().splitlines()[1])
-    import struct
-    assert struct.unpack("<QQ", raw[38:54]) == (g.OPSLIMIT, g.MEMLIMIT)
+# tauri signer（tauri-cli 2.12.6）生成的密钥文件第一行与长度。原先这里放了一把 tauri 生成的一次性私钥做对照，
+# S 12-01 定清理测试密钥后删掉，只留格式常量；「tauri 生成的私钥本脚本读得出、公钥对得上」的核对记在 DEVLOG [226]。
+TAURI_SK_HEADER = "untrusted comment: rsign encrypted secret key"
+TAURI_SK_LEN = 158
+TAURI_PK_HEADER = "untrusted comment: minisign public key: "
 
 
 def test_generated_key_has_tauri_layout_and_roundtrips():
     sk, pk = g.make_keypair("口令 pw", seed=bytes(range(32)), key_id=b"\x01" * 8, salt=b"\x02" * 32)
     sk_lines = base64.b64decode(sk).decode().splitlines()
     pk_lines = base64.b64decode(pk).decode().splitlines()
-    tk = base64.b64decode(TAURI_SK).decode().splitlines()
-    tp = base64.b64decode(TAURI_PK).decode().splitlines()
-    assert sk_lines[0] == tk[0] and len(base64.b64decode(sk_lines[1])) == len(base64.b64decode(tk[1])) == 158
-    assert pk_lines[0].startswith("untrusted comment: minisign public key: ") and tp[0].startswith(
-        "untrusted comment: minisign public key: ")
+    assert sk_lines[0] == TAURI_SK_HEADER and len(base64.b64decode(sk_lines[1])) == TAURI_SK_LEN
+    assert pk_lines[0].startswith(TAURI_PK_HEADER)
+    import struct
+    raw = base64.b64decode(sk_lines[1])
+    assert struct.unpack("<QQ", raw[38:54]) == (g.OPSLIMIT, g.MEMLIMIT)
     assert pk_lines[0].endswith("0101010101010101")
     key_id, seed = g.read_secret(sk, "口令 pw")
     assert key_id == b"\x01" * 8 and seed == bytes(range(32))

@@ -223,12 +223,33 @@ def test_release_workflow_update_channel():
 def test_signing_workflows_pin_third_party_actions():
     # #181：release.yml 的 job 拿着更新签名私钥，第三方 action 必须钉到 commit SHA（desktop.yml 同步）
     import re
-    for name in ("release.yml", "desktop.yml"):
+    # [237]：release.yml 调用的 licenses.yml 也在这张表里；本仓库的 ./.github/workflows/ 引用不算第三方
+    for name in ("release.yml", "desktop.yml", "licenses.yml"):
         wf = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
         for ref in re.findall(r"uses:\s*([^\s#]+)", wf):
-            if ref.startswith("actions/"):
+            if ref.startswith("actions/") or ref.startswith("./.github/workflows/"):
                 continue
             assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), f"{name}: {ref} 没钉 SHA"
+
+
+def test_release_runs_license_gate_first_without_secrets():
+    # [237]（S 12-01）：发版前先过许可证闸门；闸门 job 不拿签名私钥（不写 secrets: inherit）
+    wf = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    gate = wf[wf.index("  licenses:"):wf.index("  release:")]
+    assert "uses: ./.github/workflows/licenses.yml" in gate and "secrets" not in gate
+    rel = wf[wf.index("  release:"):]
+    assert rel.splitlines()[1].strip() == "needs: licenses"
+    lic = (ROOT / ".github/workflows/licenses.yml").read_text(encoding="utf-8")
+    assert "workflow_call:" in lic
+
+
+def test_updater_requires_signed_version():
+    # [237]（S 12-01）：防降级，签名里的版本号必须等于 latest.json 声明的版本；release.yml 也断言
+    import json
+    conf = json.loads((ROOT / "desktop/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+    assert conf["plugins"]["updater"]["requireSignedVersion"] is True
+    wf = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert "requireSignedVersion -ne $true" in wf
 
 
 def test_release_refuses_existing_tag():
