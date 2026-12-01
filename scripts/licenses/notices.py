@@ -7,7 +7,7 @@
   --rs    cargo about generate --format json -c scripts/licenses/about.toml（只算 x86_64-pc-windows-msvc）
 
 闸门：每个包的许可证表达式按 SPDX 求值——OR 任一分支放行即可，AND 要全部放行；ALLOWED 之外的
-（GPL / AGPL / LGPL / SSPL / 未知……）一律红，除非包名在 EXCEPTIONS 里且写了理由。
+（GPL / AGPL / LGPL / SSPL / 未知……）一律红，除非（生态, 包名）在 EXCEPTIONS 里、许可证串含指定关键字且写了理由。
   python scripts/licenses/notices.py --py py.json --js js.json --rs rs.json --check
   python scripts/licenses/notices.py ... -o THIRD_PARTY_NOTICES.txt
 """
@@ -21,19 +21,33 @@ import json
 import re
 import sys
 
-# 放行的许可证（SPDX id）。宽松类全部放行；MPL-2.0 是文件级弱 copyleft，我们不改它们的源文件，
-# NOTICES 写明许可证与源码地址即满足（S 2026-12-01 14:26 北京同意，#150 评论 7303469679）。
+# 放行的许可证（SPDX id），每条写理由。只收 S 同意过的；新增一条要先经 S 同意并在这里写明出处。
 ALLOWED = {
-    "MIT", "MIT-0", "MIT-CMU", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause",
-    "ISC", "0BSD", "Unlicense", "CC0-1.0", "Zlib", "BSL-1.0", "Unicode-3.0", "Unicode-DFS-2016",
-    "CDLA-Permissive-2.0", "PSF-2.0", "Python-2.0", "CNRI-Python", "HPND", "MPL-2.0",
+    # 常规宽松许可证：只要求保留版权与许可声明，NOTICES 已满足（phase6 §5 第 1 条）
+    "MIT": "宽松，保留声明即可",
+    "Apache-2.0": "宽松，保留声明与 NOTICE 即可；与本仓库许可证相同",
+    "BSD-2-Clause": "宽松，保留声明即可",
+    "BSD-3-Clause": "宽松，保留声明即可；另有不得用作者名背书条款，我们不用",
+    "ISC": "宽松，等同 MIT",
+    # 宽松但少见：S 2026-12-01 14:26 北京同意（#150 节点 1 第 4 条建议）
+    "Unlicense": "放弃版权，S 12-01 14:26 同意",
+    "0BSD": "无署名要求的 BSD，S 12-01 14:26 同意",
+    "CC0-1.0": "公有领域贡献，S 12-01 14:26 同意",
+    "MIT-0": "无署名要求的 MIT，S 12-01 14:26 同意",
+    "Zlib": "宽松，S 12-01 14:26 同意",
+    "Unicode-3.0": "Unicode 数据许可，宽松，S 12-01 14:26 同意",
+    "CDLA-Permissive-2.0": "宽松数据许可，S 12-01 14:26 同意",
+    "MIT-CMU": "MIT 变体，S 12-01 14:26 同意",
+    "PSF-2.0": "Python 软件基金会许可，S 12-01 14:26 同意",
+    "CNRI-Python": "Python 历史许可，S 12-01 14:26 同意",
+    # 文件级弱 copyleft：不改它们的源文件，NOTICES 写明许可证与源码地址（S 12-01 14:26 同意，#150 节点 1 第 2 条建议）
+    "MPL-2.0": "文件级弱 copyleft；未修改源文件，NOTICES 给出源码地址，S 12-01 14:26 同意",
 }
 
-# 逐包例外（包名小写）：理由必须写清。
+# 逐包例外，按（生态, 包名小写）匹配，并绑定许可证串的关键字，许可证变了就不再放行。理由必须写清。
 EXCEPTIONS = {
-    "pyinstaller": "GPL-2.0-or-later WITH Bootloader-exception：只在构建时用；打进程序的 bootloader 带例外，"
-                   "打出来的程序不受 GPL 约束（phase6 §5 第 2 条）",
-    "pyinstaller-hooks-contrib": "Apache-2.0 / GPL-2.0 双许可（pip 元数据写成「Apache; GPLv2」），取 Apache-2.0；只在构建时用",
+    ("py", "pyinstaller"): ("GPL", "GPL-2.0-or-later WITH Bootloader-exception：只在构建时用；打进程序的 bootloader "
+                                   "带例外，打出来的程序不受 GPL 约束（phase6 §5 第 2 条；S 12-01 14:26 同意）"),
 }
 
 # 只在构建时用、不进安装包的 Python 包：过闸门，但不写进 NOTICES。
@@ -47,13 +61,12 @@ ALIASES = {
     "3-clause bsd license": "BSD-3-Clause", "bsd 3-clause": "BSD-3-Clause", "modified bsd license": "BSD-3-Clause",
     "bsd-2-clause license": "BSD-2-Clause", "simplified bsd": "BSD-2-Clause",
     "apache software license": "Apache-2.0", "apache license 2.0": "Apache-2.0", "apache 2.0": "Apache-2.0",
-    "apache-2.0 license": "Apache-2.0", "apache license, version 2.0": "Apache-2.0", "apache": "Apache-2.0", "apache2.0": "Apache-2.0", "apache 2": "Apache-2.0",
+    "apache-2.0 license": "Apache-2.0", "apache license, version 2.0": "Apache-2.0", "apache2.0": "Apache-2.0", "apache 2": "Apache-2.0",
     "isc license": "ISC", "isc license (iscl)": "ISC",
     "mozilla public license 2.0 (mpl 2.0)": "MPL-2.0", "mpl 2.0": "MPL-2.0", "mpl-2.0 license": "MPL-2.0",
     "python software foundation license": "PSF-2.0", "psf": "PSF-2.0",
-    "the unlicense (unlicense)": "Unlicense", "public domain": "Unlicense",
-    "historical permission notice and disclaimer (hpnd)": "HPND",
-}
+    "the unlicense (unlicense)": "Unlicense",
+    }
 
 LICENSE_TEXT_HINTS = [  # license 字段直接放了全文时，按开头识别（如 tiktoken）
     (re.compile(r"^\s*MIT License", re.I), "MIT"),
@@ -197,7 +210,8 @@ def load_rs(path):
 def check(rows) -> list[str]:
     bad = []
     for r in rows:
-        if r["name"].lower() in EXCEPTIONS:
+        exc = EXCEPTIONS.get((r["eco"], r["name"].lower()))
+        if exc and exc[0] in r["license"]:
             continue
         if not allowed(r["license"]):
             bad.append(f"{r['eco']}: {r['name']} {r['version']}  [{r['license'][:100]}]")
@@ -269,7 +283,7 @@ def main(argv=None) -> int:
             w.writerow(["eco", "name", "version", "license", "allowed", "exception", "url"])
             for r in rows:
                 w.writerow([r["eco"], r["name"], r["version"], r["license"][:200], allowed(r["license"]),
-                            EXCEPTIONS.get(r["name"].lower(), ""), r["url"]])
+                            EXCEPTIONS.get((r["eco"], r["name"].lower()), ("", ""))[1], r["url"]])
     if a.o:
         with open(a.o, "w", encoding="utf-8", newline="\n") as f:
             f.write(render(rows))

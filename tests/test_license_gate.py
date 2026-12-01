@@ -12,7 +12,7 @@ import notices  # noqa: E402
 @pytest.mark.parametrize("expr", [
     "MIT", "MIT OR Apache-2.0", "MIT/Apache-2.0", "Apache-2.0 / MIT", "(MIT OR Apache-2.0) AND Unicode-3.0",
     "MPL-2.0 AND (Apache-2.0 OR MIT)", "Mozilla Public License 2.0 (MPL 2.0)", "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
-    "Apache-2.0 WITH LLVM-exception", "BSD License", "Apache2.0", "Unlicense OR MIT", "CDLA-Permissive-2.0",
+    "BSD License", "Apache2.0", "Unlicense OR MIT", "CDLA-Permissive-2.0",
     "Apache Software License; GNU General Public License v2 (GPLv2)",
 ])
 def test_allowed(expr):
@@ -22,6 +22,8 @@ def test_allowed(expr):
 @pytest.mark.parametrize("expr", [
     "GPL-3.0", "GPL-2.0-or-later", "GNU General Public License v2 (GPLv2)", "LGPL-2.1-or-later", "AGPL-3.0-only",
     "SSPL-1.0", "UNKNOWN", "", "GPL-3.0 AND (MIT OR Apache-2.0)", "GPL-3.0/LGPL-2.0", "(MIT AND GPL-3.0", "Custom",
+    # 未经 S 同意的许可证、过宽的别名（#150 只读审查 12-01）
+    "HPND", "BSL-1.0", "Python-2.0", "Unicode-DFS-2016", "Apache-2.0 WITH LLVM-exception", "Public Domain", "Apache",
 ])
 def test_rejected(expr):
     assert not notices.allowed(expr)
@@ -53,4 +55,15 @@ def test_gate_and_exceptions(tmp_path, capsys):
 
 
 def test_every_exception_has_reason():
-    assert all(len(v) > 20 for v in notices.EXCEPTIONS.values())
+    assert all(len(v[1]) > 20 for v in notices.EXCEPTIONS.values())
+    assert all(len(v) > 5 for v in notices.ALLOWED.values())
+
+
+def test_exception_scoped_by_ecosystem_and_license():
+    rows = [
+        {"eco": "py", "name": "PyInstaller", "version": "1", "license": "GNU General Public License v2 (GPLv2)"},
+        {"eco": "js", "name": "pyinstaller", "version": "1", "license": "GPL-3.0"},
+        {"eco": "py", "name": "pyinstaller", "version": "2", "license": "SSPL-1.0"},
+    ]
+    bad = notices.check(rows)
+    assert len(bad) == 2 and "js: pyinstaller" in bad[0] and "SSPL" in bad[1]

@@ -74,12 +74,19 @@ jobs:
           cargo about generate --format json -c scripts/licenses/about.toml -m desktop/src-tauri/Cargo.toml -o lic-rs.json
           if ($LASTEXITCODE -ne 0) { throw "cargo about 失败" }
 
-      - name: 闸门自测：注入一个 GPL 依赖必须红（回退红）
+      - name: 闸门自测：三套报告各注入一个 GPL 依赖，必须各自红（回退红）
         run: |
-          python -c "import json; d=json.load(open('lic-js.json',encoding='utf-8')); d['gpl-canary@1.0.0']={'licenses':'GPL-3.0'}; json.dump(d,open('lic-js-canary.json','w',encoding='utf-8'))"
-          python scripts/licenses/notices.py --py lic-py.json --js lic-js-canary.json --rs lic-rs.json --check
-          if ($LASTEXITCODE -ne 1) { throw "注入 GPL-3.0 后闸门没红（exit=$LASTEXITCODE）" }
-          Write-Host "注入 GPL-3.0 → 闸门红（预期）"
+          python scripts/licenses/canary.py lic-py.json lic-js.json lic-rs.json
+          foreach ($eco in 'py','js','rs') {
+            $args_ = @('--py','lic-py.json','--js','lic-js.json','--rs','lic-rs.json')
+            $i = [array]::IndexOf($args_, "--$eco"); $args_[$i+1] = "lic-$eco-canary.json"
+            $out = python scripts/licenses/notices.py @args_ --check 2>&1 | Out-String
+            $code = $LASTEXITCODE
+            Write-Host $out.Split("`n")[0..3]
+            if ($code -ne 1) { throw "$eco 注入 GPL-3.0 后闸门没红（exit=$code）" }
+            if ($out -notmatch "$($eco): gpl-canary") { throw "$eco 闸门红了但没点名 gpl-canary" }
+            Write-Host "$eco 注入 GPL-3.0 → 闸门红（预期）"
+          }
           exit 0
 
       - name: 闸门

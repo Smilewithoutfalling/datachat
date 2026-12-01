@@ -11958,3 +11958,17 @@ S 11-25 授权小问题自定，按此口径执行。
   - 「NOTICES 是否最新」按预期红了。仓库里的 NOTICES 换成这次工件 licenses-report（15463395698）里的 out-notices.txt，约 790KB。
   - 只有 jieba 0.42.1 没取到许可证全文（MIT，包里没带 LICENSE），清单里只列名称、许可证和地址。
   - 之前沙箱口径的 788 个包作废：Rust 那部分不是 cargo-about 的结果。
+- 越出边界的另外两个新文件：
+  - `scripts/licenses/about.toml`：cargo-about 必须有配置文件才能限定目标平台、取到全文。
+  - `tests/test_license_gate.py`：闸门的配套测试。
+  - 两个都是新文件，不和链上其他 issue 冲突。
+- 只读审查（12-01 15:55 北京，对 a646ccd）找出 5 条未说明的偏离，这一轮的处理：
+  - ALLOWED 改成逐条写理由。删掉没经 S 同意的 HPND、BSL-1.0、Python-2.0、Unicode-DFS-2016、`Apache-2.0 WITH LLVM-exception`，目前的依赖都没用到它们。about.toml 的 accepted 同步删掉。
+  - 删掉 pyinstaller-hooks-contrib 例外。S 只同意 PyInstaller，而且它按「;」任选规则本来就放行。
+  - EXCEPTIONS 改按（生态, 包名）匹配，并绑定许可证关键字「GPL」：其他生态的同名包、或 PyInstaller 改了许可证，都不再放行。
+  - 别名去掉「public domain → Unlicense」和裸「apache → Apache-2.0」，避免把 Apache-1.1 或自称公有领域的包静默放行。
+  - 回退红从只注入 js，扩到三套报告各注入一次（`scripts/licenses/canary.py`），每套都必须红，并且点名 gpl-canary。这仍是往报告里注入，不是真的往依赖文件里加 GPL 包；S 12-01 16:06 北京接受这种做法作为节点 2 的回退红。
+  - phase6 §7 表 D4 划掉「关于页」。
+  - 测试 29 → 36 条。
+  - 审查提到 pywin32-ctypes 被列进 NOTICES，核过这是对的：它是 requirements.txt:23 里 keyring 在 Windows 上的运行时依赖，所以不改。
+  - 「;」一律当任选：本来是实施方的推断，S 12-01 16:06 北京同意。现在只命中 hooks-contrib 和一个「Apache; MIT」。
