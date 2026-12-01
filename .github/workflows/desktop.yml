@@ -37,8 +37,8 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: ui/web/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable（钉 SHA：job 有签名私钥，#181）
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: desktop/src-tauri
       - name: 安装 Python 依赖

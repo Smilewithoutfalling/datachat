@@ -218,3 +218,30 @@ def test_release_workflow_update_channel():
     assert "if: ${{ !inputs.prerelease }}" in wf
     assert "gh release upload update-channel latest.json --clobber" in wf
     assert "gh release create update-channel --prerelease" in wf
+
+
+def test_signing_workflows_pin_third_party_actions():
+    # #181：release.yml 的 job 拿着更新签名私钥，第三方 action 必须钉到 commit SHA（desktop.yml 同步）
+    import re
+    for name in ("release.yml", "desktop.yml"):
+        wf = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
+        for ref in re.findall(r"uses:\s*([^\s#]+)", wf):
+            if ref.startswith("actions/"):
+                continue
+            assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), f"{name}: {ref} 没钉 SHA"
+
+
+def test_release_refuses_existing_tag():
+    # #181：tag 在而 Release 不在时，gh release create 会沿用旧 tag、忽略 --target
+    wf = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert 'git ls-remote --tags origin "refs/tags/$tag"' in wf
+
+
+def test_update_e2e_has_default_endpoint_variant():
+    # #181：endpoint=default 时不设 DATACHAT_UPDATE_ENDPOINT，且先确认 update-channel 已是新版
+    wf = (ROOT / ".github/workflows/update-e2e.yml").read_text(encoding="utf-8")
+    assert "options: [release, default]" in wf
+    body = wf[wf.index('if ($env:ENDPOINT_MODE -eq "default")'):wf.index("} else {")]
+    assert "$env:DATACHAT_UPDATE_ENDPOINT =" not in body
+    assert "Remove-Item Env:DATACHAT_UPDATE_ENDPOINT" in body
+    assert "update-channel/latest.json" in body

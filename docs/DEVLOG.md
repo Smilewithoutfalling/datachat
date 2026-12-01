@@ -11889,10 +11889,33 @@ S 11-25 授权小问题自定，按此口径执行。
 - 判读：spec 加 table 对能力无可检出影响。之前文档里写的「对照 195/202」是 11-25 #134 的读数，现行锚点是 v8 的 194。
 - 待办（合入条件）：只读审查复核 e420e57（原 7fc6553）。
 
-## [234] 2026-12-01 #149 版本号改为 0.1.2，准备第一次正式发布 · commit <待提交>
+## [234] 2026-12-01 #149 版本号改为 0.1.2，准备第一次正式发布 · commit 32751b9（PR #180）
 
 - 回填：[233] = 37624f1（PR #177），最终 head 1e13461 的 tests 46556646976、sidecar 46556646962、desktop 46556646961 均 success。
 - 改动：`desktop/src-tauri/tauri.conf.json` 的 version 从 0.1.1 改为 0.1.2。release.yml 以它为唯一版本来源，且 tag 已存在就失败，而 v0.1.0、v0.1.1 已作为测试版发过。
 - 下一步（S 2026-12-01 同意）：合入后从 master 手动跑 release，不勾 prerelease，这是第一次正式发布。发完核对 `releases/download/update-channel/latest.json` 返回 200，且 version 为 0.1.2，再按 #149 验收关单。
 - 已知限制（同 [230]）：已装的 0.1.0 / 0.1.1 测试版内置的是旧地址，靠默认地址收不到这次更新。
 
+## [235] 2026-12-01 #181 默认地址升级验收的 CI 变体 + 发版工作流加固，版本号 0.1.3 · commit <待提交>
+
+- 回填：[234] = 32751b9（PR #180），PR CI（head 5bae384）desktop 46560092595、tests 46560092486 均 success。正式发布 v0.1.2：release run 46562083507（workflow_dispatch，master，head 32751b9，success）。2026-12-01 实测 update-channel 的 latest.json：version 0.1.2，pub_date 为 RFC 3339 格式，windows-x86_64 带 signature 和 url。
+- `update-e2e.yml` 新增输入 `endpoint`（release / default，默认 release，行为与原来一致）。default 时：
+  - 不设 `DATACHAT_UPDATE_ENDPOINT`，并确认 User 级、Machine 级都没设；
+  - 先读 update-channel 的 latest.json，version 必须等于 new_tag，否则失败（防止新版还没正式发布就跑）；
+  - 两种模式都新增断言：查到的版本必须等于 new_tag。
+- `release.yml`：tag 已存在但 Release 不在时直接失败（`git ls-remote --tags`）。原因：`gh release create` 会沿用旧 tag、忽略 `--target`。
+- `release.yml`、`desktop.yml`：第三方 action 钉到 commit SHA。原因：release job 持有更新签名私钥。
+  - `dtolnay/rust-toolchain@39008827e6b4…`（stable 分支，2026-12-01）
+  - `Swatinem/rust-cache@d1527c8f67ef…`（v2 tag）
+  - 官方 `actions/*` 不钉。
+- `tauri.conf.json` version 改为 0.1.3：#181 要用 0.1.2 → 0.1.3 跑默认地址验收。
+- 测试：`tests/test_desktop_installer.py` 新增 3 条：
+  - `test_signing_workflows_pin_third_party_actions`
+  - `test_release_refuses_existing_tag`
+  - `test_update_e2e_has_default_endpoint_variant`
+- 本机：该文件 18 passed，三个 workflow 的 YAML 可解析。全量交给 CI。
+- 下一步（需 S 同意）：
+  1. 合入后从 master 跑 release，不勾 prerelease，发 0.1.3；
+  2. 跑 update-e2e，参数 old_tag=v0.1.2、new_tag=v0.1.3、endpoint=default；
+  3. S 本机验证；
+  4. 按 #181 关单。
