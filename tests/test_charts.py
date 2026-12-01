@@ -580,3 +580,14 @@ def test_table_period_is_category_and_chart_survives():
     df = pd.DataFrame({"季": pd.period_range("2026Q1", periods=3, freq="Q"), "v": [1, 2, 3]})
     spec = build_option("bar", df, x="季", y="v")
     assert spec["table"]["columns"][0]["type"] == "Category"
+
+
+def test_table_names_deduped_after_normalizing():
+    """审查低危：先规范化再去重。「a{b}」规范化后与「a｛b｝」同名，第二列要加后缀。"""
+    from app.tools.charts import validate_spec
+    df = pd.DataFrame({"x": ["p", "q"], "a{b}": [1, 2], "a｛b｝": [3, 4]})
+    spec = build_option("bar", df, x="x", y="a{b}")
+    names = [c["name"] for c in spec["table"]["columns"]]
+    assert len(names) == len(set(names)) == 3
+    assert names[1:] == ["a｛b｝", "a｛b｝_"]
+    assert validate_spec(spec) == []
