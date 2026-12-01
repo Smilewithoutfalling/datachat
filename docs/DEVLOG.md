@@ -11950,3 +11950,11 @@ S 11-25 授权小问题自定，按此口径执行。
 - `tests/test_license_gate.py`（新）：29 条，覆盖表达式求值、例外、NOTICES 生成。
 - 本机测试：test_license_gate 29 passed，test_desktop_installer 18 passed。沙箱 Linux 上用节点 1 的报告跑闸门：788 个包，0 个不放行。
 - 全量测试交给 CI。仓库里的 NOTICES 以 CI 在 Windows 上生成的那份为准。
+- CI 首跑修了两处 workflow：
+  - run 46596443888：cargo-about 0.9.3 要加 `--features cli` 才会装上可执行文件。顺手给 rust-cache 加了 workspaces，指向 desktop/src-tauri。
+  - run 46597354359：pwsh 把注入 GPL 那一步预期中的 exit 1 当作这一步的结果，末尾补 `exit 0`。
+- run 46598494490（c0a0302，windows-latest）：
+  - 注入 GPL 后闸门红（预期）。正式闸门：562 个包（py 83、js 195、rs 284），0 个不放行。
+  - 「NOTICES 是否最新」按预期红了。仓库里的 NOTICES 换成这次工件 licenses-report（15463395698）里的 out-notices.txt，约 790KB。
+  - 只有 jieba 0.42.1 没取到许可证全文（MIT，包里没带 LICENSE），清单里只列名称、许可证和地址。
+  - 之前沙箱口径的 788 个包作废：Rust 那部分不是 cargo-about 的结果。
