@@ -441,8 +441,16 @@ def _tally_charts(res, e: dict):
         logger.error("chart() 内部错误（必须清零）trace=%s %s", res.trace_id, internal)
 
 
+def _event_spec(spec):
+    """exec 事件里的图不带 table：table 已在 done 的 result.charts 里存一份，事件再存一份只是加倍落库和推流
+    （审查 M1「落库两份」；S 11-30：整张表保留，但省内存）。字段编辑只读 result 里的 spec。"""
+    if isinstance(spec, dict) and "table" in spec:
+        return {k: v for k, v in spec.items() if k != "table"}
+    return spec
+
+
 def _chart_event_fields(e: dict) -> dict:
-    return {"options": e.get("chart_options") or [], "chart_errors": e.get("chart_errors") or [],
+    return {"options": [_event_spec(o) for o in (e.get("chart_options") or [])], "chart_errors": e.get("chart_errors") or [],
             "charts_discarded": e.get("charts_discarded") or 0}
 
 

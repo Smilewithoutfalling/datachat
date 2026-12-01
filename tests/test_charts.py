@@ -439,7 +439,8 @@ def test_x_kind_sits_beside_option_and_is_correct():
     assert [cat["x_kind"], tm["x_kind"], pie_tm["x_kind"], sc["x_kind"]] == ["category", "time", "time", "value"]
     assert set(X_KINDS) == {"category", "time", "value"}
     for spec in (cat, tm, pie_tm, sc):
-        assert list(spec) == ["v", "kind", "truncated", "x_kind", "option"] and "x_kind" not in spec["option"]
+        # 原型 proto/flint-edit：spec 末尾多一个可选的 table（出图用的 df），加字段不升版
+        assert list(spec) == ["v", "kind", "truncated", "x_kind", "option", "table"] and "x_kind" not in spec["option"]
 
 
 def test_validate_spec_checks_x_kind():
@@ -498,3 +499,95 @@ def test_schema_exports_display_contract():
     assert mod.chart_schema()["display"] == {"unsafe": DISPLAY_UNSAFE, "title_max": TITLE_MAX}
     with open(os.path.join(root, "ui", "web", "src", "generated", "chart_schema.json"), encoding="utf-8") as f:
         assert json.load(f)["display"] == {"unsafe": DISPLAY_UNSAFE, "title_max": TITLE_MAX}
+
+
+# ------------------------------------------------------------------ 原型：spec.table（字段编辑用）
+def test_table_carries_the_charted_frame():
+    from app.tools.charts import validate_spec
+    df = pd.DataFrame({"城市": ["北京", "上海"], "月份": pd.to_datetime(["2026-01-01", "2026-02-01"]),
+                       "销量": [3, float("nan")], "备注": ["a{b}", None]})
+    spec = build_option("bar", df, x="城市", y="销量")
+    t = spec["table"]
+    # 出图用到的列（x=城市、y=销量）排最前，其余按 df 顺序
+    assert [c["name"] for c in t["columns"]] == ["城市", "销量", "月份", "备注"]
+    assert [c["type"] for c in t["columns"]] == ["Category", "Quantity", "DateTime", "Category"]
+    assert t["rows"] == [["北京", 3, "2026-01-01", "a｛b｝"], ["上海", None, "2026-02-01", None]]
+    assert t["truncated"] is False and validate_spec(spec) == []
+
+
+def test_table_series_index_becomes_first_column():
+    s = pd.Series([1, 2], index=pd.Index(["a", "b"], name="城"), name="v")
+    t = build_option("bar", s)["table"]
+    assert [c["name"] for c in t["columns"]] == ["城", "v"] and t["rows"] == [["a", 1], ["b", 2]]
+
+
+def test_table_is_capped():
+    from app.tools.charts import TABLE_MAX_CELLS, TABLE_MAX_COLS
+    df = pd.DataFrame({f"c{i}": range(400) for i in range(25)})
+    df["x"] = [f"k{i}" for i in range(400)]
+    t = build_option("bar", df.head(400), x="x", y="c0")["table"]
+    assert len(t["columns"]) == TABLE_MAX_COLS and len(t["rows"]) * len(t["columns"]) <= TABLE_MAX_CELLS
+    assert t["truncated"] is True
+
+
+def test_validate_rejects_bad_table():
+    from app.tools.charts import validate_spec
+    spec = build_option("bar", pd.DataFrame({"城": ["a", "b"], "v": [1, 2]}), x="城", y="v")
+    for bad in ({"columns": [], "rows": [], "truncated": False},
+                {"columns": [{"name": "a", "type": "Bogus"}], "rows": [], "truncated": False},
+                {"columns": [{"name": "a", "type": "Category"}], "rows": [["x", "y"]], "truncated": False},
+                {"columns": [{"name": "a", "type": "Category"}], "rows": [[{"k": 1}]], "truncated": False},
+                {"columns": [{"name": "a", "type": "Category"}], "rows": [["{x}"]], "truncated": False}):
+        assert validate_spec({**spec, "table": bad}), bad
+    legacy = {k: v for k, v in spec.items() if k != "table"}
+    assert validate_spec(legacy) == []
+
+
+def test_table_keeps_charted_columns_first_when_cut():
+    """审查 M2：截列时出图用到的 x / y / series 一定在。"""
+    df = pd.DataFrame({f"c{i}": range(3) for i in range(25)})
+    df["城市"] = ["a", "b", "c"]
+    df["组"] = ["g", "g", "h"]
+    t = build_option("bar", df, x="城市", y="c24", series="组")["table"]
+    names = [c["name"] for c in t["columns"]]
+    assert names[:3] == ["城市", "c24", "组"] and len(names) == 20 and t["truncated"] is True
+
+
+def test_table_byte_cap():
+    """审查 M4：按字节截行。"""
+    from app.tools.charts import TABLE_MAX_BYTES
+    df = pd.DataFrame({"x": [f"{i:03d}" + "长" * 190 for i in range(2000)], "v": range(2000)})
+    t = build_option("bar", df.head(2000).iloc[:, :2], x="x", y="v")
+    import json as _j
+    assert len(_j.dumps(t["table"]["rows"], ensure_ascii=False).encode()) <= TABLE_MAX_BYTES and t["table"]["truncated"]
+
+
+def test_gate_table_parity():
+    """审查 M3：闸门查控制字符、超长、重名、类型一致、日期格式。"""
+    from app.tools.charts import validate_spec
+    spec = build_option("bar", pd.DataFrame({"城": ["a", "b"], "v": [1, 2]}), x="城", y="v")
+    C = [{"name": "a", "type": "Category"}]
+    for bad in ({"columns": C, "rows": [["x\x01"]], "truncated": False},
+                {"columns": C, "rows": [["长" * 201]], "truncated": False},
+                {"columns": C + [{"name": "a", "type": "Quantity"}], "rows": [], "truncated": False},
+                {"columns": [{"name": "q", "type": "Quantity"}], "rows": [["1"]], "truncated": False},
+                {"columns": [{"name": "d", "type": "DateTime"}], "rows": [["明天"]], "truncated": False},
+                {"columns": [{"name": "a\x02", "type": "Category"}], "rows": [], "truncated": False}):
+        assert validate_spec({**spec, "table": bad}), bad
+
+
+def test_table_period_is_category_and_chart_survives():
+    df = pd.DataFrame({"季": pd.period_range("2026Q1", periods=3, freq="Q"), "v": [1, 2, 3]})
+    spec = build_option("bar", df, x="季", y="v")
+    assert spec["table"]["columns"][0]["type"] == "Category"
+
+
+def test_table_names_deduped_after_normalizing():
+    """审查低危：先规范化再去重。「a{b}」规范化后与「a｛b｝」同名，第二列要加后缀。"""
+    from app.tools.charts import validate_spec
+    df = pd.DataFrame({"x": ["p", "q"], "a{b}": [1, 2], "a｛b｝": [3, 4]})
+    spec = build_option("bar", df, x="x", y="a{b}")
+    names = [c["name"] for c in spec["table"]["columns"]]
+    assert len(names) == len(set(names)) == 3
+    assert names[1:] == ["a｛b｝", "a｛b｝_"]
+    assert validate_spec(spec) == []

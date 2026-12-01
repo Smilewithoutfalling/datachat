@@ -52,6 +52,16 @@
     "time",
     "value"
   ],
+  "table": {
+    "types": [
+      "Category",
+      "Quantity",
+      "DateTime"
+    ],
+    "max_cols": 20,
+    "max_cells": 5000,
+    "max_bytes": 262144
+  },
   "pie_max_slices": 50,
   "show_symbol_max": 60,
   "frame": {

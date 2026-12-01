@@ -42,6 +42,12 @@ MISSING_LABEL = "（缺失）"   # 缺失类目的显示名：明示缺失，不
 TITLE_MAX = 100
 NAME_MAX = 100             # 系列名、坐标轴名
 CATEGORY_MAX = 200         # 单个类目名
+# 原型（proto/flint-edit）：spec 可选带 table——出图用的那张 df（不是聚合后的系列），给前端字段编辑用。
+# 加字段不升版（见 SPEC_VERSION 的升版规则）。单元格总数和列数都设上限，超了截行并标 truncated。
+TABLE_MAX_COLS = 20
+TABLE_MAX_CELLS = 5000
+TABLE_TYPES = ("Category", "Quantity", "DateTime")
+TABLE_MAX_BYTES = 256 * 1024   # 每张图 table 序列化后的上限；一次执行最多 MAX_CHARTS 张（审查 M4）
 
 # 与 matplotlib 风格（plotting.PALETTE）同一套主色，测试钉住两份相等。option 里不再带 color（F3 第四步）：
 # echarts 的 mergeTheme 在 option.color 存在时整条跳过主题配色，配色只能归主题。这份经 gen_ui_types 导出到
@@ -206,6 +212,145 @@ def _resolve(df: pd.DataFrame, x, y, series):
     return xs, ys, series
 
 
+def _col_type(s: pd.Series) -> str:
+    # 只有 datetime64 算 DateTime（_label 给出 ISO 串）；Period（2026Q1、2026-01）按类别，不让闸门的 ISO 校验误伤
+    if pd.api.types.is_datetime64_any_dtype(s):
+        return "DateTime"
+    return "Quantity" if _is_numeric(s) else "Category"
+
+
+def _table_values(s: pd.Series, t: str) -> list:
+    """一列 → JSON 值列表，语义同 _num / _label，但按列批量做：tolist 一次拿到 Python 值，快路径只做类型判断。"""
+    vals = s.tolist()
+    if t == "Quantity":
+        out = []
+        for v in vals:
+            tv = type(v)
+            if tv is int:
+                out.append(v)
+            elif tv is float:
+                out.append(v if math.isfinite(v) else None)
+            else:
+                try:
+                    out.append(_num(v))
+                except ChartError:
+                    out.append(None)
+        return out
+    out = []
+    for v in vals:
+        if type(v) is str:
+            out.append(_display_str(_clean_str(v, CATEGORY_MAX)))
+        else:
+            lab = _label(v)
+            out.append(None if lab is None else _display_str(lab))
+    return out
+
+
+def _table(frame: pd.DataFrame, index_x: pd.Series | None, used: list) -> dict:
+    """出图用的 df → {columns: [{name, type}], rows: [[...]], truncated}。
+    - 列顺序：出图用到的列（x、y、series）排最前，保证截列时不会被截掉（审查 M2）；其余列按 df 顺序补到 TABLE_MAX_COLS。
+    - x 用的是索引时把它补成第一列。
+    - 值：数值列走 _num（非有限值 → null），其他走 _label（缺失 → null）；字符串过 _display_safe。
+    - 上限：列数、单元格数、序列化字节数（TABLE_MAX_BYTES，审查 M4）三道，超了截行 / 截列并标 truncated。"""
+    cols = []
+    if index_x is not None:
+        cols.append((index_x.name if index_x.name is not None else "类别", index_x))
+    order = [c for c in used if c in frame.columns] + [c for c in frame.columns if c not in used]
+    seen_src = set()
+    for c in order:
+        if c in seen_src:
+            continue
+        seen_src.add(c)
+        cols.append((c, frame[c]))   # 不 reset_index：后面只按位置取前 cap 行
+    total_cols = len(cols)
+    cols = cols[:TABLE_MAX_COLS]
+    names, seen = [], set()
+    for c, _ in cols:
+        n = _display_str(_clean_str(str(c), NAME_MAX)) or "列"   # 先规范化再去重（审查 L：规范化后可能重名）
+        while n in seen:
+            n += "_"
+        seen.add(n)
+        names.append(n)
+    types = [_col_type(s) for _, s in cols]
+    cap = max(1, TABLE_MAX_CELLS // max(1, len(cols)))
+    nrows = len(frame)
+    # 性能（S 11-30：整张表，但要省 CPU / 内存）：先只取前 cap 行，再按列整体转成 Python 值；
+    # 不逐格 iloc（原来 5000 格约 100 ms，大头在 iloc）。截行之前不拷贝整列。
+    head = [s.iloc[:cap] for _, s in cols]
+    data = [_table_values(h, t) for h, t in zip(head, types)]
+    rows = []
+    size = 0
+    for row in zip(*data):
+        row = list(row)
+        size += len(json.dumps(row, ensure_ascii=False).encode("utf-8")) + 1   # 逐行精确累计（最多 cap 行）；+1 是行间逗号
+        if size > TABLE_MAX_BYTES:
+            break
+        rows.append(row)
+    return {
+        "columns": [{"name": n, "type": t} for n, t in zip(names, types)],
+        "rows": rows,
+        "truncated": len(rows) < nrows or total_cols > TABLE_MAX_COLS,
+    }
+
+
+_UNSAFE_RE = re.compile("[" + re.escape("".join(DISPLAY_UNSAFE)) + "]")
+_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([+-]\d{2}:\d{2}|Z)?)?$")
+
+
+def _check_table(t, problems):
+    """table 的闸门，与 option 闸门对齐（审查 M3）：结构、上限（列 / 单元格 / 字节）、列名不重复、
+    字符串限长且不含控制字符和渲染不安全字符、单元格类型与列类型一致、DateTime 是 ISO 日期。"""
+    if not isinstance(t, dict) or set(t) != {"columns", "rows", "truncated"}:
+        problems.append("table 结构应为 {columns, rows, truncated}")
+        return
+    cols, rows = t["columns"], t["rows"]
+    if not isinstance(cols, list) or not cols or len(cols) > TABLE_MAX_COLS:
+        problems.append("table.columns 应为 1–%d 列" % TABLE_MAX_COLS)
+        return
+    names = []
+    for c in cols:
+        if not (isinstance(c, dict) and set(c) == {"name", "type"} and isinstance(c["name"], str) and c["type"] in TABLE_TYPES):
+            problems.append("table.columns 项应为 {name, type}")
+            return
+        if not c["name"] or len(c["name"]) > NAME_MAX or _CTRL.search(c["name"]):
+            problems.append("table 列名为空、超长或含控制字符")
+            return
+        names.append(c["name"])
+    if len(set(names)) != len(names):
+        problems.append("table 列名重复")
+    if not isinstance(t["truncated"], bool):
+        problems.append("table.truncated 应为布尔值")
+    if not isinstance(rows, list) or len(rows) * len(cols) > TABLE_MAX_CELLS:
+        problems.append("table.rows 超量")
+        return
+    try:
+        nbytes = len(json.dumps(rows, ensure_ascii=False, allow_nan=False).encode("utf-8"))
+    except (TypeError, ValueError):
+        problems.append("table.rows 不是严格 JSON")
+        return
+    if nbytes > TABLE_MAX_BYTES:
+        problems.append(f"table 超过 {TABLE_MAX_BYTES} 字节")
+        return
+    types = [c["type"] for c in cols]
+    for r in rows:
+        if not isinstance(r, list) or len(r) != len(cols):
+            problems.append("table.rows 每行列数应与 columns 一致")
+            return
+        for v, ty in zip(r, types):
+            if v is None:
+                continue
+            if ty == "Quantity":
+                ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+            else:
+                ok = (isinstance(v, str) and len(v) <= CATEGORY_MAX and not _CTRL.search(v) and not _UNSAFE_RE.search(v)
+                      and (ty != "DateTime" or bool(_ISO_DATE.match(v))))
+            if not ok:
+                problems.append(f"table 单元格与列类型 {ty} 不符、超长或含控制 / 渲染不安全字符")
+                return
+    # 单元格的渲染不安全字符已在上面逐格查过（一个正则，比 _check_strings 递归整棵 rows 省一半时间）；列名另查
+    _check_strings(cols, ["table", "columns"], problems)
+
+
 # ------------------------------------------------------------------ builder
 def build_option(kind, df, *, x=None, y=None, series=None, title=None) -> dict:
     """DataFrame / Series → 图表 spec（见模块说明）。纯函数；失败抛 ChartError。
@@ -238,7 +383,13 @@ def build_option(kind, df, *, x=None, y=None, series=None, title=None) -> dict:
     # 顺序写死：规范化在校验之前，否则闸门 _check_strings 会拒掉每一张图
     x_kind = "value" if kind == "scatter" else _x_kind(xs)
     spec = {"v": SPEC_VERSION, "kind": kind, "truncated": truncated, "x_kind": x_kind, "option": _display_safe(option)}
-    problems = validate_spec(spec)
+    used = [c for c in ([x] + list(ys) + [series_col]) if c is not None]
+    problems = validate_spec(spec)     # 先校验不带 table 的 spec（table 只查一遍，见下）
+    table = _table(frame, xs if x is None else None, used)
+    table_problems: list[str] = []
+    _check_table(table, table_problems)
+    if not table_problems:              # table 是附加信息：自检不过就不带，图照出（不让字段编辑拖垮出图）
+        spec["table"] = table
     if problems:                                  # builder 自身的 bug 也不能放出去
         raise ChartBugError("图表未通过校验：" + "；".join(problems[:3]))
     return spec
@@ -595,8 +746,11 @@ def _check_data(option, problems):
 def validate_spec(spec) -> list[str]:
     """返回问题列表；空列表 = 通过。任何问题都应整图拒绝（不做静默删改）。"""
     problems: list[str] = []
-    if not isinstance(spec, dict) or set(spec) != {"v", "kind", "truncated", "x_kind", "option"}:
+    base = {"v", "kind", "truncated", "x_kind", "option"}
+    if not isinstance(spec, dict) or set(spec) not in (base, base | {"table"}):
         return ["spec 结构应为 {v, kind, truncated, x_kind, option}"]
+    if "table" in spec:
+        _check_table(spec["table"], problems)
     if spec["v"] != SPEC_VERSION:
         problems.append(f"不支持的 spec 版本 {spec['v']!r}")
     if spec["kind"] not in KINDS:

@@ -21,13 +21,17 @@ OUT_DIR = os.path.join(ROOT, "ui", "web", "src", "generated")
 def chart_schema() -> dict:
     from app.tools.charts import (_ALLOWED, _CART_BOTTOM, _CART_GRID, _ENUMS, _KIND_SERIES_TYPE, _PIE_CENTER, _PIE_LEGEND,
                                   _PIE_RADIUS, AXIS_NAME_MAX_PX, DISPLAY_UNSAFE, GEOMETRY, KINDS, MAX_PIE_SLICES, PALETTE,
-                                  SHOW_SYMBOL_MAX, TITLE_MAX, X_KINDS)
+                                  SHOW_SYMBOL_MAX, TABLE_MAX_BYTES, TABLE_MAX_CELLS, TABLE_MAX_COLS, TABLE_TYPES, TITLE_MAX,
+                                  X_KINDS)
     return {"_generated_by": "scripts/gen_ui_types.py", "kinds": list(KINDS),
             "palette": list(PALETTE),               # 前端默认主题（经典）的 color 从这里读（F3 第四步）
             "axis_name_max_px": AXIS_NAME_MAX_PX,
             # F3 第五步：prepare 的 normalize 用 geometry 归一历史 spec；changeKind 用 frame / 阈值造出和 builder 一样的 option
             "geometry": GEOMETRY,
             "x_kinds": list(X_KINDS),
+            # 原型 proto/flint-edit：spec.table（字段编辑用）的契约，前端类型 SpecTable 对齐这里
+            "table": {"types": list(TABLE_TYPES), "max_cols": TABLE_MAX_COLS, "max_cells": TABLE_MAX_CELLS,
+                      "max_bytes": TABLE_MAX_BYTES},
             "pie_max_slices": MAX_PIE_SLICES,
             "show_symbol_max": SHOW_SYMBOL_MAX,
             "frame": {"cartesian_grid": _CART_GRID, "cartesian_bottom": _CART_BOTTOM,

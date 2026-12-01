@@ -11830,7 +11830,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - 测试：`tests/test_desktop_installer.py` 钉住新的 endpoint，并新增检查 release.yml 含 master 守卫和通道步骤。
 - 已知限制：已装的 0.1.0 / 0.1.1 测试版里内置的仍是旧地址，这两个版本靠默认地址收不到更新。它们只是 pre-release 测试版，影响只限 S 本机。
 
-## [231] 2026-11-27 #139 ② 缓存判读落定：探针两轮 A/B 行为学证据，预算回落 230 万/轮（issue #139） · commit <待提交>
+## [231] 2026-11-27 #139 ② 缓存判读落定：探针两轮 A/B 行为学证据，预算回落 230 万/轮（issue #139） · commit 072308a（PR #165）
 
 （原编 [222]，#164 先合占用同号，按「后合者接号」重编为 [231]。）
 
@@ -11844,7 +11844,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - 指纹：docs-only + archives，**不动任何指纹层，code/entry/judge/canary 四层不变，基线延续（本批自 #164 后的 master 直出）**。
 - 明确不做：不做缓存记账字段恢复（采集端 llm.py 改动属 A 组越界）；不等网关方答复悬置预算（判读已足够落定，答复冲突再回改）。
 
-## [232] 2026-11-30 原型 Genie 外壳：新首页、对话三点菜单、会话导出 HTML、预览表排序筛选（issue #175） · commit <待提交>（PR #174）
+## [232] 2026-11-30 原型 Genie 外壳：新首页、对话三点菜单、会话导出 HTML、预览表排序筛选（issue #175） · commit 95f1254（PR #174）
 
 （原编 [231]，#165 先合占用同号，按「后合者接号」重编为 [232]。）
 
@@ -11863,3 +11863,29 @@ S 11-25 授权小问题自定，按此口径执行。
   - a11y 回归已修：`.sess-meta` 原为 `display:none`，读屏丢数据集名，改为视觉隐藏。
 - 挂 BACKLOG：U7-1 横向滚动、U7-2 200 字截断比较、U7-3 全表视图无分页、U7-4 缓存不按字节（#176 评审补）。
 - 已知限制：全表视图只显示前 50 行、无分页；缓存只按张数不按字节；悬停卡没有表数；导出是 HTML（图依赖前端离屏渲染）；未测深色模式、真实 WebView。
+
+## [233] 2026-11-30 原型：图表字段编辑（Flint，试验开关默认关）（issue #178） · commit <待提交>（PR #177）
+
+- 回填：[232] = 95f1254（PR #174），PR CI（head 673d991）tests 46377560643、sidecar 46377560714、desktop 46377560612 均 success。
+- 方案：`phase5-frontend.md`「图表字段编辑（Flint，试验开关）」，docs PR 分支 `docs/phase5-flint`。
+- 范围：A 组改动（`app/tools/charts.py`、`app/core/service.py`），**`code_sha12` 变**；前端 `charts/FlintEditor.tsx`、`flint.css`，`EChart.tsx` 工具栏加按钮（`localStorage["datachat.flint"]==="1"` 才显示）。依赖 `flint-chart` 1.1.1 精确锁定。
+- spec 加可选 `table`（出图列排最前；≤20 列、≤5000 格、≤256 KB / 张），`_check_table` 与 option 闸门对齐，自检不过不带 table、图照出；exec 事件不带 table。`SPEC_VERSION` 不变。建表 + 校验每张图 31.3 ms → 9.5 ms，与表行数无关（250 行和 100 万行一样），tracemalloc 峰值 0.3 MB。
+- 安全（审查 H1）：Flint 的 tooltip / 轴标签 formatter 会把列名、类目值拼进 HTML（Node 中复现）。编译结果先 JSON 往返去函数，再走与 `prepare` 共用的 `cleanup`。THREAT_MODEL §2.3a。
+  - 单测：`FlintEditor.test.ts` 注入 7 种图型 × 数值标签开关。
+  - e2e：`f4-flint-inject.spec.ts` 进 CI。反向对照（buildOption 改回 Flint 原始 option）抓到 962 条 img@onerror / svg@onload。
+- 汇总：Flint 对重复 X 的处理是柱、饼求和，折线只取第一行（实测：北京 30，实际 48），所以由我们先汇总（求和 / 平均）。
+- 审查处理：H1、M2、M3、M4、M6 已修；M1 按 S 定「整张表」保留；M5 内网评测、M7 许可证（已登记进 #150 附录）待做。
+- 挂 BACKLOG：U7-5 会话导出读 table、U7-6 标记卡接字段编辑图。
+- 包体积（2026-11-30 本地 `vite build`，gzip）：首屏 index 369.15 kB（master 95f1254）→ 370.37 kB（本分支 058c13f），+1.22 kB；FlintEditor 懒加载块 104.94 kB。
+- 内网回归（S 回贴，2026-12-01 09:05；被测 742942d，workflow / state / n=202，锚点 baseline_v8：中位 194、pass^3 191）：
+  | 项 | 读数 |
+  |---|---|
+  | run_eval | 退出码 0 |
+  | nightly_gate | 退出码 0，🟢 GREEN；通过 195/202（基线 194）；配对净退步 0（退步 0 / 进步 0，阈值 6） |
+  | 错题 | 7 道，均不在 pass^3 名单（三跑全对的题本次全对）；S 点名 filt_003、ord_027、ts_007 为 v8 里本来不稳的题 |
+  | canary | 0 / 0，CLEAN，10/10，翻转 0 |
+  | code_sha12 | **e11f8abc8a0a → c0179bf3c653**（与本地预算一致）；code_all 2ce67a2dae8a |
+  | 其余指纹 | evalset 672b52a3a6b0、judge 289474f4d943 不变；entry 57a6706a2dbc；rendered supported=False（workflow 路径只走代码门禁） |
+- 判读：spec 加 table 对能力无可检出影响。之前文档里写的「对照 195/202」是 11-25 #134 的读数，现行锚点是 v8 的 194。
+- 待办（合入条件）：只读审查复核 e420e57（原 7fc6553）。
+
