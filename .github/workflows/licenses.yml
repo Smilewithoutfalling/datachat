@@ -1,0 +1,105 @@
+# #150 依赖许可证审计（docs/roadmap/phase6-desktop.md §5）：三套依赖各扫一遍 → 闸门 → 核对 THIRD_PARTY_NOTICES.txt 是否最新。
+# 在 windows-latest 上跑：和安装包同一平台，Windows 专用依赖（pywin32-ctypes、windows / webview2 系 crate）才扫得到。
+# 闸门规则与白名单在 scripts/licenses/notices.py（ALLOWED / EXCEPTIONS，每条例外写理由）。
+# 依赖变了 NOTICES 就会过期 → 本 job 红；从工件 licenses-report 里取 THIRD_PARTY_NOTICES.txt 覆盖仓库里的那份再提交。
+name: licenses
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "requirements.txt"
+      - "packaging/requirements-build.txt"
+      - "ui/web/package.json"
+      - "ui/web/package-lock.json"
+      - "desktop/src-tauri/Cargo.toml"
+      - "desktop/src-tauri/Cargo.lock"
+      - "desktop/src-tauri/tauri.conf.json"
+      - "scripts/licenses/**"
+      - "THIRD_PARTY_NOTICES.txt"
+      - ".github/workflows/licenses.yml"
+
+concurrency:
+  group: licenses-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"  # 与 release.yml 打包用的版本一致
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: ui/web/package-lock.json
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable，与 release.yml 同一 SHA
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: cargo-about-0.9.3
+
+      - name: Python：干净 venv 只装运行依赖 + 打包依赖，pip-licenses
+        run: |
+          python -m venv lv
+          lv\Scripts\python -m pip install --disable-pip-version-check -q -r requirements.txt -r packaging/requirements-build.txt pip-licenses==5.5.5
+          if ($LASTEXITCODE -ne 0) { throw "pip install 失败" }
+          lv\Scripts\pip-licenses --format=json --with-urls --with-license-file --no-license-path `
+            --ignore-packages pip-licenses prettytable wcwidth pip setuptools --output-file lic-py.json
+          if ($LASTEXITCODE -ne 0) { throw "pip-licenses 失败" }
+
+      - name: 前端：license-checker --production
+        working-directory: ui/web
+        run: |
+          npm ci --ignore-scripts
+          npx --yes license-checker@25.0.1 --production --json --out ../../lic-js.json
+          if ($LASTEXITCODE -ne 0) { throw "license-checker 失败" }
+
+      - name: Rust：cargo-about（只算 x86_64-pc-windows-msvc）
+        run: |
+          cargo install cargo-about --locked --version 0.9.3
+          if ($LASTEXITCODE -ne 0) { throw "cargo install cargo-about 失败" }
+          cargo about generate --format json -c scripts/licenses/about.toml -m desktop/src-tauri/Cargo.toml -o lic-rs.json
+          if ($LASTEXITCODE -ne 0) { throw "cargo about 失败" }
+
+      - name: 闸门自测：注入一个 GPL 依赖必须红（回退红）
+        run: |
+          python -c "import json; d=json.load(open('lic-js.json',encoding='utf-8')); d['gpl-canary@1.0.0']={'licenses':'GPL-3.0'}; json.dump(d,open('lic-js-canary.json','w',encoding='utf-8'))"
+          python scripts/licenses/notices.py --py lic-py.json --js lic-js-canary.json --rs lic-rs.json --check
+          if ($LASTEXITCODE -ne 1) { throw "注入 GPL-3.0 后闸门没红（exit=$LASTEXITCODE）" }
+          Write-Host "注入 GPL-3.0 → 闸门红（预期）"
+
+      - name: 闸门
+        run: |
+          python scripts/licenses/notices.py --py lic-py.json --js lic-js.json --rs lic-rs.json --check --summary lic-summary.csv
+          if ($LASTEXITCODE -ne 0) { throw "有不放行的许可证；确认可用的话在 scripts/licenses/notices.py 的 EXCEPTIONS 写明理由" }
+
+      - name: THIRD_PARTY_NOTICES.txt 是否最新
+        run: |
+          python scripts/licenses/notices.py --py lic-py.json --js lic-js.json --rs lic-rs.json -o out-notices.txt
+          python -c "import sys; a=open('THIRD_PARTY_NOTICES.txt',encoding='utf-8').read().replace('\r\n','\n'); b=open('out-notices.txt',encoding='utf-8').read().replace('\r\n','\n'); sys.exit(0 if a==b else 1)"
+          if ($LASTEXITCODE -ne 0) { throw "THIRD_PARTY_NOTICES.txt 过期：从本 run 的工件 licenses-report 取 out-notices.txt，改名覆盖仓库根目录那份再提交" }
+
+      - name: 上传报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: licenses-report
+          path: |
+            lic-py.json
+            lic-js.json
+            lic-rs.json
+            lic-summary.csv
+            out-notices.txt
+          if-no-files-found: ignore

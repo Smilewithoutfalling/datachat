@@ -25,7 +25,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "sidecar/": "sidecar/"
+      "sidecar/": "sidecar/",
+      "../../THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt"
     },
     "windows": {
       "webviewInstallMode": {

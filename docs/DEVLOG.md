@@ -11923,3 +11923,30 @@ S 11-25 授权小问题自定，按此口径执行。
      - `same_dir=True`，`reg_datadir` 不变
      - `old_session_after_upgrade=True title=升级前会话`
   3. S 本机：已装 0.1.2，不设环境变量，走默认地址升级到 0.1.3 成功。S 于 2026-12-01 13:39 北京时间（05:39 UTC）确认。
+
+## [236] 2026-12-01 #150 依赖许可证审计：CI 闸门 + THIRD_PARTY_NOTICES 打进安装包 · commit <待提交>
+
+- 节点 1：三套报告首跑完成，问题依赖已于 12-01 14:12 北京交 S。S 14:26 同意放行这几类：PyInstaller 进例外；MPL-2.0；OR 表达式取宽松分支；宽松但少见的许可证。
+  - 没有 GPL、AGPL、SSPL 类的运行时依赖，也没有未知许可证。
+  - MPL-2.0 的包：Python 的 certifi、orjson；Rust 的 cssparser、cssparser-macros、dtoa-short、option-ext、selectors。
+- 范围变更：S 14:56 决定不做设置页「关于」入口，NOTICES 只放在安装目录。#150 已贴更正评论 7303469679，正文和标题同步改了，phase6 §5 第 1 条也同步改了。
+- `scripts/licenses/notices.py`（新）：
+  - 读三套报告，按 SPDX 表达式求值：OR 任一分支放行即可，AND 要全部放行，支持括号。
+  - pip 元数据的几种写法也归一化处理：「BSD License」、「Apache; GPLv2」、license 字段直接放全文（如 tiktoken）、旧式 crate 的「MIT/Apache-2.0」。
+  - 不在 ALLOWED 里、也不在 EXCEPTIONS 里的，闸门就红。
+  - 生成 NOTICES：先按生态列「名称、版本、许可证、地址」，再附许可证全文，相同全文合并为一份。
+  - 构建专用包不列进 NOTICES：hooks-contrib、altgraph、pefile 等。PyInstaller bootloader 和 Python 运行时在文件头单独说明。
+- `scripts/licenses/about.toml`（新）：给 cargo-about 用，只算 x86_64-pc-windows-msvc。
+- `.github/workflows/licenses.yml`（新）：windows-latest 上依次跑——
+  - Python：干净 venv，只装 requirements.txt 和打包依赖，用 pip-licenses 5.5.5 扫。
+  - 前端：license-checker 25.0.1 --production。
+  - Rust：cargo-about 0.9.3。
+  - 闸门自测：注入 GPL-3.0，必须红。
+  - 正式闸门。
+  - 核对仓库里的 NOTICES 是否和本次生成的一致（换行统一后比较）。
+  - 上传工件 licenses-report。
+- `tauri.conf.json`：bundle.resources 加上 `../../THIRD_PARTY_NOTICES.txt`。
+- `desktop.yml`：装完后断言安装目录里有 THIRD_PARTY_NOTICES.txt，报告行 `notices_installed`。这一处不在 #150 列出的修改边界内，理由是「NOTICES 在安装包」需要实测证据，而安装冒烟就在这个文件里。
+- `tests/test_license_gate.py`（新）：29 条，覆盖表达式求值、例外、NOTICES 生成。
+- 本机测试：test_license_gate 29 passed，test_desktop_installer 18 passed。沙箱 Linux 上用节点 1 的报告跑闸门：788 个包，0 个不放行。
+- 全量测试交给 CI。仓库里的 NOTICES 以 CI 在 Windows 上生成的那份为准。

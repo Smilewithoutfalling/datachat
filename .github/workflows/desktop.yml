@@ -95,6 +95,10 @@ jobs:
           $exe = Get-ChildItem $dir -Filter *.exe | Where-Object { $_.Name -notmatch "uninstall" } | Select-Object -First 1
           "installed_exe=$($exe.Name)" | Tee-Object -FilePath $rep -Append
           if (-not (Test-Path (Join-Path $dir "sidecar/datachat-sidecar.exe"))) { throw "sidecar 没装上" }
+          # #150：第三方声明随安装包放进安装目录
+          $notices = Join-Path $dir "THIRD_PARTY_NOTICES.txt"
+          "notices_installed=$(Test-Path $notices) notices_kb=$(if (Test-Path $notices) { [math]::Round((Get-Item $notices).Length / 1KB) })" | Tee-Object -FilePath $rep -Append
+          if (-not (Test-Path $notices)) { throw "THIRD_PARTY_NOTICES.txt 没装进安装目录" }
 
           # ① --smoke：起 sidecar → 首页 200 → POST /shutdown → 退出码 0
           $p = Start-Process $exe.FullName -ArgumentList "--smoke", "$PWD\smoke-shell.json" -Wait -PassThru
