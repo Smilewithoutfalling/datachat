@@ -104,7 +104,7 @@ export function client(api: Api) {
     columnValues: (id: string, table: string, col: number) =>
       api.json<{ rows: number; distinct: number; truncated: boolean; values: { value: string | null; label?: string | null; count: number }[] }>(
         `/datasets/${encodeURIComponent(id)}/values?table=${encodeURIComponent(table)}&col=${col}`),
-    tableView: (id: string, body: { table: string; sort_col: number | null; sort_dir: "asc" | "desc"; filters: Record<string, (string | null)[]>; rows: number }) =>
+    tableView: (id: string, body: { table: string; sort_col: number | null; sort_dir: "asc" | "desc"; filters: Record<string, (string | null)[]>; rows: number; offset?: number }) =>
       api.json<PreviewTableOk & { matched_rows: number; row_numbers: number[] }>(`/datasets/${encodeURIComponent(id)}/view`, jsonBody("POST", body)),
     // 原型：整段会话导出为 HTML。charts 是前端离屏渲染的 ECharts 图 {message_id: {序号: PNG data URL}}。
     // download=true 直接拿文件（浏览器模式）；否则后端写进下载文件夹，返回路径（桌面模式）。

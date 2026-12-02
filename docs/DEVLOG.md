@@ -12142,10 +12142,18 @@ S 11-25 授权小问题自定，按此口径执行。
 - 未计入：`_keys_cache`（每列的比较键列表）不计字节，它随所属表一起淘汰。
 - 测试：`test_view_cache_evicts_oldest_over_byte_cap`（上限设成 1.5 张：读 a、b 后 b 命中、a 重读）、`test_view_cache_keeps_single_table_over_cap`（上限 1 字节：同表四次请求只读一次文件）。回退红：去掉字节条件后第一条红。
 
-## [251] 2026-12-02 U7-1：预览表表头的列操作按钮不再撑宽列（#206）· commit <待提交>
+## [251] 2026-12-02 U7-1：预览表表头的列操作按钮不再撑宽列（#206）· commit 544dfe7（PR #207）
 
 - 回填：[250] = 6d588fa（PR #205），CI tests 46844422967、desktop 46844422975、sidecar 46844422995 均 success。
 - 来源：BACKLOG U7-1。S 2026-12-02 16:18 北京授权直接做；方案在 issue #206 正文（候选里选「按钮悬停才显示」），没单独开方案 PR。
 - 实测（master 2808f20，9 列短值 CSV，数据集页）：每列表头 128 px；scrollWidth/可见宽 1280 视口 1183/646、1024 视口 1183/926。去掉按钮后 1280 为 859、1024 为 926（不滚动）。
 - 改法（`views/genie.css`、`PreviewTable.tsx`）：「列操作」按钮绝对定位、不占列宽，表头悬停、键盘聚焦、菜单打开（新增 `aria-expanded`）时显示，带表头底色；`hover: none` 设备常显。列名去掉 `min-width: 40px`。已排序/筛选仍由列名旁的 ↑↓⏷ 标记表示。
 - 测试：新增 e2e `preview-width-f0.spec.ts`（nokey）两条：1024 视口不出横向滚动；1280 视口 scrollWidth ≤ 860、按钮默认透明、悬停和聚焦时可见、回车打开列菜单。回退红：genie.css 换回 master 版后两条都红。
+
+## [252] 2026-12-02 U7-3：全表排序 / 筛选后可以翻页（#208）· commit <待提交>
+
+- 回填：[251] = 544dfe7（PR #207），CI tests 46848023337、desktop 46848023363、sidecar 46848023322 均 success。
+- 来源：BACKLOG U7-3。S 2026-12-02 16:18 北京授权直接做；方案在 issue #208 正文，没单独开方案 PR。
+- 后端：`ViewBody.offset`（≥0），`/view` 从排序筛选后的第 offset 行起取 rows 行，响应加 `offset`；`row_numbers` 仍是原表行号。
+- 前端：符合行数 > 50 时表下出「上一页 / 第 x / y 页 / 下一页」（`data-testid=table-pager`）；改排序或筛选回第 1 页；状态行第 1 页写「显示前 50 行」，之后「显示第 51–100 行」。未排序筛选的预览不变。
+- 测试：pytest `test_view_offset_pages_through_matched_rows`（120 行三页不重不漏、原表行号、越界空页、负 offset 422）；e2e `preview-paging-f0.spec.ts`（130 行降序翻到第 2、3 页、末页「下一页」禁用、改筛选回第 1 页）。回退红：后端忽略 offset 后两者都红。
