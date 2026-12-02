@@ -11973,7 +11973,7 @@ S 11-25 授权小问题自定，按此口径执行。
   - 审查提到 pywin32-ctypes 被列进 NOTICES，核过这是对的：它是 requirements.txt:23 里 keyring 在 Windows 上的运行时依赖，所以不改。
   - 「;」一律当任选：本来是实施方的推断，S 12-01 16:06 北京同意。现在只命中 hooks-contrib 和一个「Apache; MIT」。
 
-## [237] 2026-12-01 收尾小项：防降级开关、发版前许可证闸门、清测试私钥、phase6 B5 实测更正、BACKLOG D6-1 · commit <待提交>
+## [237] 2026-12-01 收尾小项：防降级开关、发版前许可证闸门、清测试私钥、phase6 B5 实测更正、BACKLOG D6-1 · commit afd27bf（PR #185）
 
 - 回填：[236] = 2941ce9（PR #184），最终 head 708b807 的 licenses 46604052429、desktop 46604052635、tests 46604052525 均 success。
 - 依据：S 12-01 16:58 北京转来的逐项建议，并说「可以开始动手」。
@@ -11988,3 +11988,15 @@ S 11-25 授权小问题自定，按此口径执行。
 - 本机：test_desktop_installer + test_license_gate + test_gen_update_key 共 59 passed。全量交给 CI。
 - CI 首跑（9fcc3cf）licenses run 46649556640 红在「NOTICES 是否最新」：间接依赖 opentelemetry-api 1.45.2→1.45.3（没锁版本，上游发了新版），闸门本身放行。按 S 12-01 21:09 同意，NOTICES 换成该 run 工件 licenses-report（15489688060）的 out-notices.txt；锁版本另开 issue。
 - 未做：requireSignedVersion 真正拦截的实测要等两版都开了这一项之后跑 update-e2e；提示条位置等 S 本机看界面再定；U7-5、U7-6 按「方案先行」先写 phase5 方案。
+
+## [238] 2026-12-02 #186 打包与许可证审计共用 Python 版本锁 · commit <待提交>
+
+- 回填：[237] = afd27bf（PR #185），最终 head 9d89e53 的 tests 46653460897、desktop 46653460712、licenses 46653460747 均 success。
+- 起因：#185 首跑时，licenses run 46649556640 红了，原因是间接依赖 opentelemetry-api 漂移（requirements.txt 没锁间接依赖）。release 已经 `needs: licenses`，上游一发新版就会卡住发版，而且打包装到的版本和 NOTICES 里列的版本可能不一致。S 12-02 08:38 北京说「现在就做」。
+- 新文件 `packaging/constraints-win-py311.txt`：适用于 windows-latest + Python 3.11。内容是 NOTICES「Python 依赖」一节的 79 项照抄（取自 licenses run 46653460747 校验过的那份 NOTICES），外加 4 个构建期工具（pyinstaller、pyinstaller-hooks-contrib、altgraph、pefile；NOTICES 按 BUILD_ONLY 不列它们）。
+- release.yml、desktop.yml、sidecar.yml、licenses.yml：pip install 一律加 `-c packaging/constraints-win-py311.txt`，同时把这个文件加进 setup-python 的 cache-dependency-path；desktop 和 licenses 的 paths 触发也加上了它（sidecar 本来就有 `packaging/**`）。licenses 的报错文案补了一句「Python 段有变就同步 constraints」。
+- tests/test_license_gate.py 新增：`test_constraints_match_notices_python_section`（constraints 去掉构建期工具后与 NOTICES 逐项相等）、`test_constraints_agree_with_requirements_pins`（requirements 里对 Windows 3.11 生效的锁版本与 constraints 一致）、`test_packaging_workflows_install_with_constraints`（四个 workflow 参数化）。
+- 偏离：constraints 只覆盖 Windows 3.11 的打包和审计；tests.yml、eval 等 Linux 或 3.12 的 job 仍按原样安装（不随包分发，范围按 #186）。setuptools、pip 和 pip-licenses 自身的依赖不锁，因为它们不进包，NOTICES 也忽略。前端 package-lock、Rust Cargo.lock 本来已锁。
+- 变异：把 constraints 里的 numpy 改成 2.4.5，2 条测试红；去掉 release.yml 的 -c，1 条红；还原后全绿。
+- 本机：test_license_gate + test_desktop_installer + test_gen_update_key 全绿。全量交给 CI。
+- 未做：#186 验收第二条「同一 commit 隔天重跑 licenses，NOTICES 仍一致」，要等合并后隔天 rerun 才有两个 run id，届时贴 #186 再关。
