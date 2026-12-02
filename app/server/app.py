@@ -164,6 +164,7 @@ class ViewBody(BaseModel):
     sort_dir: Literal["asc", "desc"] = "asc"
     filters: dict[str, list[str | None]] = Field(default_factory=dict)   # {列序号: 保留的值（/values 给的比较键 value，None = 空；U7-2）}
     rows: int = Field(PREVIEW_DEFAULT_ROWS, ge=1, le=PREVIEW_MAX_ROWS)
+    offset: int = Field(0, ge=0)          # U7-3（#208）：从排序筛选后的第几行开始取（翻页）
 
 
 class SessionExportBody(BaseModel):
@@ -591,7 +592,7 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
 
     @app.post("/datasets/{dataset_id}/view", dependencies=[Depends(auth)])
     def table_view(dataset_id: str, body: ViewBody, db=Depends(db_dep)):
-        """全表排序 / 按值筛选后取前 rows 行，返回与 preview 同形的表，外加 matched_rows（筛选后的行数）。只读，不改数据集。"""
+        """全表排序 / 按值筛选后从 offset 起取 rows 行（U7-3 翻页），返回与 preview 同形的表，外加 matched_rows（筛选后的行数）、offset。只读，不改数据集。"""
         import pandas as pd
         fn, df, enc = load_one_table(get_or_404(db, Dataset, dataset_id), body.table)
         mask = pd.Series(True, index=df.index)
@@ -609,10 +610,12 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
             key = num if num.notna().sum() == s.notna().sum() else s.astype("string")
             order = key.sort_values(ascending=body.sort_dir == "asc", na_position="last", kind="stable").index
             view = view.loc[order]
-        out = preview_table(body.table, fn, view, enc, body.rows)
+        page = view.iloc[body.offset: body.offset + body.rows]
+        out = preview_table(body.table, fn, page, enc, body.rows)
         out["total_rows"] = int(len(df))
         out["matched_rows"] = int(len(view))
-        out["row_numbers"] = [int(df.index.get_loc(i)) + 1 for i in view.index[: body.rows]]
+        out["offset"] = body.offset
+        out["row_numbers"] = [int(df.index.get_loc(i)) + 1 for i in page.index]
         return out
 
     # ------------------------------------------------------------------ 路由

@@ -74,6 +74,26 @@ def test_long_cells_with_same_prefix_stay_distinct(tmp_path):
     assert got == {"1", "2"}
 
 
+def test_view_offset_pages_through_matched_rows(tmp_path):
+    """U7-3（#208）：/view 带 offset 翻页；row_numbers 是原表行号；越过末尾返回空页；offset 不能为负。"""
+    p = tmp_path / "many.csv"
+    p.write_text("组,序\n" + "".join(f"{'A' if i % 13 else 'B'},{i}\n" for i in range(1, 131)), encoding="utf-8")
+    c = TestClient(create_app(str(tmp_path / "home"), TOKEN))
+    ds = upload(c, str(p))["id"]
+    body = {"table": "df", "filters": {"0": ["A"]}, "sort_col": 1, "sort_dir": "desc", "rows": 50}
+    first = c.post(f"/datasets/{ds}/view", json=body, headers=H).json()
+    second = c.post(f"/datasets/{ds}/view", json={**body, "offset": 50}, headers=H).json()
+    last = c.post(f"/datasets/{ds}/view", json={**body, "offset": 100}, headers=H).json()
+    assert first["matched_rows"] == 120 and first["offset"] == 0 and len(first["rows"]) == 50
+    assert [r[1] for r in second["rows"]][:2] == ["75", "74"] and second["offset"] == 50
+    assert second["row_numbers"][:2] == [75, 74]
+    assert len(last["rows"]) == 20
+    seen = [r[1] for d in (first, second, last) for r in d["rows"]]
+    assert len(seen) == len(set(seen)) == 120                                  # 三页不重不漏
+    assert c.post(f"/datasets/{ds}/view", json={**body, "offset": 500}, headers=H).json()["rows"] == []
+    assert c.post(f"/datasets/{ds}/view", json={**body, "offset": -1}, headers=H).status_code == 422
+
+
 def test_view_rejects_bad_input(tmp_path):
     c, ds = setup(tmp_path)
     assert c.post(f"/datasets/{ds}/view", json={"table": "df", "filters": {"x": ["a"]}}, headers=H).status_code == 422

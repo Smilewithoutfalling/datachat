@@ -105,8 +105,13 @@ function ColumnMenu({ name, data, sort, filter, onSort, onFilter, onClose, ancho
   );
 }
 
-type View = PreviewTableOk & { matched_rows: number; row_numbers: number[] };
+type View = PreviewTableOk & { matched_rows: number; row_numbers: number[]; offset?: number };
 const SERVER_ROWS = 50;
+// 「显示第 51–100 行」；第一页仍说「显示前 50 行」
+const rangeOf = (v: View) => {
+  const off = v.offset ?? 0;
+  return off === 0 ? `显示前 ${v.rows.length} 行` : `显示第 ${off + 1}–${off + v.rows.length} 行`;
+};
 
 export function PreviewTable({ table, server, onViewNote }: { table: T; server?: { c: Client; datasetId: string }; onViewNote?: (s: string | null) => void }) {
   const [sort, setSort] = useState<Sort>(null);
@@ -119,7 +124,8 @@ export function PreviewTable({ table, server, onViewNote }: { table: T; server?:
 
   const ok = table.error === undefined ? table : null;
 
-  const refresh = (nextSort: Sort, nextFilters: Record<number, Set<string>>) => {
+  // offset：U7-3（#208）翻页，改排序或筛选时回到第一页
+  const refresh = (nextSort: Sort, nextFilters: Record<number, Set<string>>, offset = 0) => {
     setSort(nextSort);
     setFilters(nextFilters);
     if (!server || !ok) return;
@@ -128,14 +134,13 @@ export function PreviewTable({ table, server, onViewNote }: { table: T; server?:
     setBusy(true);
     const f: Record<string, (string | null)[]> = {};
     for (const [c, set] of Object.entries(nextFilters)) f[c] = [...set].map((k) => (k === NA ? null : k));
-    server.c.tableView(server.datasetId, { table: ok.name, sort_col: nextSort?.col ?? null, sort_dir: nextSort?.dir ?? "asc", filters: f, rows: SERVER_ROWS })
+    server.c.tableView(server.datasetId, { table: ok.name, sort_col: nextSort?.col ?? null, sort_dir: nextSort?.dir ?? "asc", filters: f, rows: SERVER_ROWS, offset })
       .then((v) => {
         if (n !== seq.current) return;
         setView(v);
         setErr("");
-        const shown = Math.min(v.matched_rows, v.rows.length);
         onViewNote?.(`${Object.keys(nextFilters).length ? `筛选后 ${v.matched_rows.toLocaleString()} 行` : "已排序"}（共 ${v.total_rows.toLocaleString()} 行）`
-          + `${shown < v.matched_rows ? `，显示前 ${shown} 行` : ""} · 只读`);
+          + `${v.rows.length < v.matched_rows ? `，${rangeOf(v)}` : ""} · 只读`);
       })
       .catch((e: unknown) => n === seq.current && setErr(e instanceof Error ? e.message : "排序筛选失败"))
       .finally(() => n === seq.current && setBusy(false));
@@ -174,9 +179,12 @@ export function PreviewTable({ table, server, onViewNote }: { table: T; server?:
       </p>
     );
   }
+  const pager = view && view.matched_rows > SERVER_ROWS
+    ? { off: view.offset ?? 0, matched: view.matched_rows, pages: Math.ceil(view.matched_rows / SERVER_ROWS), at: Math.floor((view.offset ?? 0) / SERVER_ROWS) + 1 }
+    : null;
   const active = Object.keys(filters).length > 0 || sort;
   const foot = !active ? "" : server
-    ? view ? `；已对全表排序筛选：符合 ${view.matched_rows.toLocaleString()} 行，显示前 ${rows.length} 行` : busy ? "；正在对全表排序筛选…" : ""
+    ? view ? `；已对全表排序筛选：符合 ${view.matched_rows.toLocaleString()} 行，${rangeOf(view)}` : busy ? "；正在对全表排序筛选…" : ""
     : `；排序和筛选只作用于这 ${table.rows.length} 行，当前显示 ${rows.length} 行`;
   return (
     <div className={`preview${busy ? " is-busy" : ""}`}>
@@ -229,6 +237,13 @@ export function PreviewTable({ table, server, onViewNote }: { table: T; server?:
           onSort={(d) => refresh(d ? { col: menu.col, dir: d } : null, filters)}
           onFilter={(f) => { const n = { ...filters }; if (f) n[menu.col] = f; else delete n[menu.col]; refresh(sort, n); }}
           onClose={() => setMenu(null)} />
+      ) : null}
+      {pager ? (
+        <div className="table-pager" data-testid="table-pager">
+          <button type="button" disabled={busy || pager.off === 0} onClick={() => refresh(sort, filters, Math.max(0, pager.off - SERVER_ROWS))}>上一页</button>
+          <span>第 {pager.at} / {pager.pages} 页</span>
+          <button type="button" disabled={busy || pager.off + SERVER_ROWS >= pager.matched} onClick={() => refresh(sort, filters, pager.off + SERVER_ROWS)}>下一页</button>
+        </div>
       ) : null}
       <p className="table-foot muted">
         {table.filename}：共 {table.total_rows} 行 × {table.total_columns} 列，编码 {table.encoding}
