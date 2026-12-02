@@ -12134,10 +12134,18 @@ S 11-25 授权小问题自定，按此口径执行。
   - vitest `preview-filter.test.tsx` 新增一条：两个显示相同的长文本在菜单里显示两行截断文本、不露哈希，取消其一后回传另一个的键。
   - 回退红：键改回截断文本后，上面的 pytest 红。
 
-## [250] 2026-12-02 U7-4：预览表缓存按字节设上限（#204）· commit <待提交>
+## [250] 2026-12-02 U7-4：预览表缓存按字节设上限（#204）· commit 6d588fa（PR #205）
 
 - 回填：[249] = f0dad34（PR #203），CI tests 46842353551、desktop 46842353589、sidecar 46842353468 均 success。
 - 来源：BACKLOG U7-4。S 2026-12-02 16:18 北京授权直接做；方案在 issue #204 正文，没单独开方案 PR。
 - `VIEW_CACHE_MAX_BYTES = 512 MiB`（模块常量）：入缓存时记 `df.memory_usage(deep=True).sum()`，张数（4）或字节超上限时从最旧淘汰，同步清 `_keys_cache`；刚读的这一张总留下（单张超上限也留，免得列菜单和排序反复重读文件）。记不了账时按上限算。
 - 未计入：`_keys_cache`（每列的比较键列表）不计字节，它随所属表一起淘汰。
 - 测试：`test_view_cache_evicts_oldest_over_byte_cap`（上限设成 1.5 张：读 a、b 后 b 命中、a 重读）、`test_view_cache_keeps_single_table_over_cap`（上限 1 字节：同表四次请求只读一次文件）。回退红：去掉字节条件后第一条红。
+
+## [251] 2026-12-02 U7-1：预览表表头的列操作按钮不再撑宽列（#206）· commit <待提交>
+
+- 回填：[250] = 6d588fa（PR #205），CI tests 46844422967、desktop 46844422975、sidecar 46844422995 均 success。
+- 来源：BACKLOG U7-1。S 2026-12-02 16:18 北京授权直接做；方案在 issue #206 正文（候选里选「按钮悬停才显示」），没单独开方案 PR。
+- 实测（master 2808f20，9 列短值 CSV，数据集页）：每列表头 128 px；scrollWidth/可见宽 1280 视口 1183/646、1024 视口 1183/926。去掉按钮后 1280 为 859、1024 为 926（不滚动）。
+- 改法（`views/genie.css`、`PreviewTable.tsx`）：「列操作」按钮绝对定位、不占列宽，表头悬停、键盘聚焦、菜单打开（新增 `aria-expanded`）时显示，带表头底色；`hover: none` 设备常显。列名去掉 `min-width: 40px`。已排序/筛选仍由列名旁的 ↑↓⏷ 标记表示。
+- 测试：新增 e2e `preview-width-f0.spec.ts`（nokey）两条：1024 视口不出横向滚动；1280 视口 scrollWidth ≤ 860、按钮默认透明、悬停和聚焦时可见、回车打开列菜单。回退红：genie.css 换回 master 版后两条都红。

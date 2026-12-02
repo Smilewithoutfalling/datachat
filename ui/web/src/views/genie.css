@@ -105,13 +105,16 @@ button.primary { font-weight: 400; }
 .preview table.zebra th.rownum, .preview table.zebra td.rownum { color: #6E6E73; padding: 0 10px; text-align: left; background: #fff; }
 .preview table.zebra th.rownum { background: #F5F5F7; }
 .col-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.col-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; min-width: 40px; }
+.col-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
 .col-type { flex: none; font-size: 10px; line-height: 16px; padding: 0 4px; border-radius: 4px; color: #6E6E73; background: rgba(255,255,255,.8); border: 1px solid #DDE3EA; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .col-type-num { color: #1F6FB2; }
 .col-type-date { color: #159A8C; font-family: inherit; }
 .col-flag { flex: none; color: var(--accent); font-size: 12px; }
-.col-more { flex: none; width: 24px; height: 24px; margin-left: auto; color: #6E6E73; background: none; border: none; }
-.col-more:hover { background: rgba(0,0,0,.06); }
+/* U7-1（#206）：列操作按钮不占列宽，悬停 / 聚焦 / 菜单打开时才显示（已排序筛选由列名旁的标记表示），底色盖住列名尾部 */
+.col-more { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; color: #6E6E73; background: #EEF4FB; border: none; opacity: 0; }
+.preview table.zebra th:hover .col-more, .preview table.zebra th:focus-within .col-more, .col-more[aria-expanded="true"] { opacity: 1; }
+.col-more:hover { background: #DCE8F5; }
+@media (hover: none) { .col-more { opacity: 1; } }
 .col-menu { position: fixed; z-index: 60; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.14); padding: 8px 0; display: flex; flex-direction: column; font-size: 13px; }
 .col-menu-head { padding: 6px 16px 10px; display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid #EFEFF2; }
 .col-menu-head strong { font-size: 15px; font-weight: 600; }
