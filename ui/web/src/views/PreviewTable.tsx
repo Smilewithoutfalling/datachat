@@ -196,7 +196,7 @@ export function PreviewTable({ table, server, onViewNote }: { table: T; server?:
                       <span className="col-name" title={c}>{c}</span>
                       {sort?.col === i ? <span className="col-flag">{sort.dir === "asc" ? "↑" : "↓"}</span> : null}
                       {filters[i] ? <span className="col-flag" title="已筛选">⏷</span> : null}
-                      <button type="button" className="icon col-more" aria-label={`${c} 列操作`} title="列操作"
+                      <button type="button" className="icon col-more" aria-label={`${c} 列操作`} title="列操作" aria-expanded={menu?.col === i}
                         onClick={(e) => openMenu(i, e.currentTarget.getBoundingClientRect())}>
                         <IconMore size={14} />
                       </button>
