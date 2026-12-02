@@ -4,7 +4,8 @@ import { setPngSaver } from "../charts/pngSaver";
 import { inDesktopShell, UPDATE_POLL_MS, UPDATE_URL } from "../desktop";
 import { exportPng } from "../charts/exportPng";
 import { flintSnapshots } from "../charts/flintRegistry";
-import { type ChartInput, DEFAULT_UI } from "../charts/prepare";
+import type { ChartInput } from "../charts/prepare";
+import { storedUi } from "../charts/storedUi";
 import { getChartTheme } from "../charts/themes";
 import { type Client, errText, formatSize } from "../client";
 import { titleEdit } from "../titles";
@@ -376,7 +377,7 @@ const fullTime = (iso: string) => {
 
 /** 导出整段会话：ECharts 图用与屏幕同一条 prepare 离屏渲染成 PNG，连同会话交给后端拼成自包含 HTML。
  *  桌面壳里后端直接写进「下载」文件夹（WebView2 里 <a download> 不生效），浏览器里拿文件触发下载。返回给用户看的一句话。 */
-async function exportSession(c: Client, id: string): Promise<string> {
+export async function exportSession(c: Client, id: string): Promise<string> {
   const d: SessionDetail = await c.session(id);
   const charts: Record<string, Record<string, string>> = {};
   const theme = getChartTheme();
@@ -385,7 +386,9 @@ async function exportSession(c: Client, id: string): Promise<string> {
     list.forEach((ch, i) => {
       if (ch.png || !ch.option) return;
       try {
-        (charts[m.id] ??= {})[String(i)] = exportPng(ch.option as ChartInput, DEFAULT_UI, theme, { width: 960, height: 540 });
+        // U7-7：主图按已落盘的标记状态导出（和刷新后屏幕上一致），editKey 同 TurnView 给 EChart 的（<message_id>:<图序号>）
+        const spec = ch.option as ChartInput;
+        (charts[m.id] ??= {})[String(i)] = exportPng(spec, storedUi(spec, `${m.id}:${i}`), theme, { width: 960, height: 540 });
       } catch { /* 这一张交给后端标成「未能导出」 */ }
     });
   }
