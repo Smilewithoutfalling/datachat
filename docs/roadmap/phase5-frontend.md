@@ -1207,7 +1207,7 @@ A 组净效果（25 屏 360 高）：plot 区高度 −4px（nameGap 多占 4）
 
 **不在本节**：轴名编辑（要另立方案）；字段编辑图的标记状态持久化（随 U7-5「转正式功能时再定是否保存编辑状态」一起定）；把 Flint 的图例版式改成后端那套（需要重排 grid，收益小）。
 
-### U7-5：会话导出带上字段编辑图（方案，待 S 评审；呈现方式 S 2026-12-02 11:05 北京定为并列；BACKLOG U7-5）
+### U7-5：会话导出带上字段编辑图（已定，S 2026-12-02 11:05 北京定为并列；已实现：#191 / PR #193，DEVLOG [242]；BACKLOG U7-5）
 
 **起因**：BACKLOG U7-5。会话导出 HTML（`Shell.tsx` 的 `exportSession`）对每张 ECharts 图只用后端的 option 离屏渲染，字段编辑（Flint）改过的图不进导出。U7-6 已把标记卡接到字段编辑图上，可改的东西更多了，这个缺口更明显。原验收：编辑后导出含编辑图。
 
@@ -1227,6 +1227,30 @@ A 组净效果（25 屏 360 高）：plot 区高度 −4px（nameGap 多占 4）
 - f4-visual 基线不变（主图不动）。
 
 **不在本节**：字段编辑状态持久化；主图标记卡改动进会话导出（第 5 条）；后端自己画的 PNG 图（matplotlib）没有字段编辑入口，不涉及。
+
+### U7-7：会话导出的主图用上标记卡改动（已定，按 S 2026-12-02 11:24 北京「不卡 S 的决定自己定」；issue #192；BACKLOG U7-7）
+
+现状：`Shell.tsx` 的 `exportSession` 离屏渲染每张主图时传 `DEFAULT_UI`。用户在标记卡里改过的开关和层 1（标题、系列色、y 轴范围、字号等）都不进会话导出，导出的是设计默认样式；单图「导出 PNG」却带着这些改动。来源：U7-5 方案第 5 条。
+
+已定规则：
+
+1. **导出用已落盘的标记状态**，和刷新页面后屏幕上看到的一致：
+   - 开关：`resolveSwitches(getPrefs(kind), kind, 类目数)`，按图型存。
+   - 层 1：`resolveEdit(getKindEdit(kind), getEdit(editKey))`，按图型默认加这张图自己设过的字段，`editKey = <message_id>:<图序号>`。
+   - 图型用后端图型。换图型不持久化，刷新也会回到后端图型，所以会话导出不跟（单图「导出 PNG」照旧按屏幕当前图型）。
+   - `compact: false`：导出画布 960×540，不会走紧凑几何。
+2. **一处推导**：把上面这段推导从 `EChart.tsx` 抽成 `charts/storedUi.ts` 的 `storedUi(spec, editKey)`，`EChart`（target 为空时）和 `exportSession` 都调它，避免两边日后漂移。`EChart` 的行为不变：有 target 时照旧在内存里叠加。
+3. **没改过 = 刷新后屏幕上的默认样式**，不等于今天的 `DEFAULT_UI`。差别在数值标签：`DEFAULT_UI.sw` 是 `DEFAULT_SWITCHES`，label 为关；屏幕按设计默认（P2-18，`designLabel`）走，柱、线、面积图在类目数不超过上限时显示数值标签。所以本步之后，没改过的柱、线、面积图在会话导出里也会带上数值标签，和屏幕、和单图「导出 PNG」一致。这是有意的行为变化，算修正：「导出 = 屏幕」。单图 PNG 导出和 f4-visual 的基线不涉及会话导出，不变。
+4. 只改前端，不动后端和请求体，不涉及内网。
+
+验收：
+- vitest（`charts/storedUi.test.ts`）：
+  - 没有落盘改动时，`storedUi` 的 sw 等于 `resolveSwitches(DEFAULT_STORED, kind, 类目数)`，edit 等于 `EMPTY_EDIT`。柱图（类目数不超过上限）的 label 为开，饼图为关，钉住第 3 条的行为变化。
+  - 设了 `setEdit(key, {title})`、`setPrefs(kind, {label: 开})` 后，结果里能看到这两项。
+  - 换一个 editKey 互不影响。
+- vitest：`exportSession` 把每张图的 `storedUi` 传给 `exportPng`（mock `exportPng` 断言参数）。
+- e2e：主图在标记卡里改标题后导出会话，HTML 里那张图和改之前的导出字节不同；把标题改回默认后再导出，和改之前相同。另外断言：没改过时，会话导出里的图字节等于用同一 `storedUi` 离屏出的图，不再等于 `DEFAULT_UI` 出的图（柱图带数值标签）。
+- 全部闸门重跑；f4-visual 基线不变。
 
 ## 7. 与前端并行，不在 F 路径上
 - 错误文案脱敏（THREAT_MODEL T11）：单独一个 PR，F2 之后做；先定规则再改阶段 3/4 的代码。
