@@ -324,7 +324,7 @@ export function EChart({ spec, editKey }: { spec: ChartSpec; editKey?: string })
           )}
         </div>
       )}
-      {flintOpen && <Suspense fallback={<div className="hint small">正在加载 Flint…</div>}><FlintEditor spec={spec} theme={theme} /></Suspense>}
+      {flintOpen && <Suspense fallback={<div className="hint small">正在加载 Flint…</div>}><FlintEditor spec={spec} theme={theme} editKey={editKey} /></Suspense>}
     </div>
   );
 }

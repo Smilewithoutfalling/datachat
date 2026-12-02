@@ -11,8 +11,9 @@ import { init, use as installEcharts } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartSpec } from "./EChart";
-import { download } from "./exportPng";
+import { download, EXPORT_PIXEL_RATIO } from "./exportPng";
 import { safeFilename } from "./filename";
+import { registerFlint } from "./flintRegistry";
 import { getPngSaver } from "./pngSaver";
 import "./flint.css";
 import { applyLayer1To, type Edit, type EditPatch, FONT_SIZES, resolveEdit } from "./layer1";
@@ -262,6 +263,26 @@ export function applyFlintFont(o: Option, font: Edit["font"]): Option {
 }
 
 /** 生效的开关和层 1（第 4 条：设计默认 ← 这张字段编辑图自己设过的）。 */
+/** 标记卡有没有改过（开关偏离默认，或层 1 有任一非空项）。换图型清系列色时留下的 colors: undefined 不算。 */
+export function marksDirty(m: FlintMarks): boolean {
+  return Object.values(m.edit).some((v) => v !== undefined) || SWITCHES.some((k) => m.sw[k] !== DEFAULT_STORED[k]);
+}
+
+/** U7-5：会话导出用的离屏图（960×540，和会话导出里的主图同尺寸），同一条 buildOption；不加标题带，说明文字由 HTML 承担。 */
+export const SNAPSHOT_SIZE = { width: 960, height: 540 };
+export function snapshotPng(t: Table, chartType: string, enc: Partial<Record<Shelf, string>>, how: Agg, theme: string, marks: FlintMarks): string {
+  const chart = init(document.createElement("div"), theme, { renderer: "canvas", ...SNAPSHOT_SIZE });
+  try {
+    const { option } = buildOption(t, chartType, enc, SNAPSHOT_SIZE, how, theme, marks);
+    option.animation = false;
+    chart.setOption(option, { notMerge: true });
+    const bg = THEMES[theme as keyof typeof THEMES]?.theme.backgroundColor;
+    return chart.getDataURL({ type: "png", pixelRatio: EXPORT_PIXEL_RATIO, backgroundColor: bg });
+  } finally {
+    chart.dispose();
+  }
+}
+
 export function resolveMarks(m: FlintMarks, o: Option, kind: Kind): { sw: Switches; edit: Edit } {
   return { sw: resolveSwitches(m.sw, kind, categoryCount(o)), edit: resolveEdit({}, m.edit) };
 }
@@ -308,7 +329,8 @@ async function withTitle(src: string, title: string, bg: string, color: string):
   return c.toDataURL("image/png");
 }
 
-export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: string }) {
+/** editKey：会话导出登记用（U7-5）；没有（直播中的回合）就不登记。 */
+export default function FlintEditor({ spec, theme, editKey }: { spec: ChartSpec; theme: string; editKey?: string }) {
   const table = useMemo(() => tableFromSpec(spec), [spec]);
   const init0 = useMemo(() => (table ? initialEncoding(spec, table) : null), [spec, table]);
   const [chartType, setChartType] = useState(init0?.chartType ?? "Bar Chart");
@@ -337,6 +359,18 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
   }, [table, chartType, enc, how, theme, marks]);
   const [saved, setSaved] = useState("");
   const [failed, setFailed] = useState(false);
+  const fieldsChanged = chartType !== init0?.chartType || JSON.stringify(enc) !== JSON.stringify(init0?.enc) || how !== "sum";
+  const backendTitle = (spec.option as { title?: { text?: unknown } }).title?.text;
+
+  // U7-5 第 1、3 条：面板开着就登记；字段、图型、汇总方式、标记都没改过时返回 null（不进会话导出）
+  useEffect(() => {
+    if (!editKey || !table) return;
+    return registerFlint(editKey, () => {
+      if (!fieldsChanged && !marksDirty(marks)) return null;
+      const own = resolveEdit({}, marks.edit).title ?? null;
+      return { png: snapshotPng(table, chartType, enc, how, theme, marks), caption: own ?? exportTitle(backendTitle, fieldsChanged, enc, how, chartType) };
+    });
+  }, [editKey, table, chartType, enc, how, theme, marks, fieldsChanged, backendTitle]);
   const setSw = <K extends SwitchName>(k: K, v: Switches[K]) => setMarks((m) => ({ ...m, sw: { ...m.sw, [k]: v } }));
   const status = useRef<HTMLDivElement>(null); // 编译耗时 / 失败原因直接写进 DOM，不进 state（避免 effect 里 setState）
   const el = useRef<HTMLDivElement>(null);
@@ -370,11 +404,9 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
     setFailed(false);
     try {
       const th = THEMES[theme as keyof typeof THEMES]?.theme;
-      const backendTitle = (spec.option as { title?: { text?: unknown } }).title?.text;
-      const changed = chartType !== init0?.chartType || JSON.stringify(enc) !== JSON.stringify(init0?.enc) || how !== "sum";
       // 第 2 条「标题」：标题带优先用标记卡里填的标题；屏幕上的 title 在取图前临时拿掉，免得导出图里出现两遍
       const own = meta?.edit.title ?? null;
-      const title = own ?? exportTitle(backendTitle, changed, enc, how, chartType);
+      const title = own ?? exportTitle(backendTitle, fieldsChanged, enc, how, chartType);
       const c = chart.current!;
       if (own) c.setOption({ title: { show: false } });
       let raw: string;

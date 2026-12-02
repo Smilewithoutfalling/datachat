@@ -3,6 +3,7 @@ import { ApiError } from "../api";
 import { setPngSaver } from "../charts/pngSaver";
 import { inDesktopShell, UPDATE_POLL_MS, UPDATE_URL } from "../desktop";
 import { exportPng } from "../charts/exportPng";
+import { flintSnapshots } from "../charts/flintRegistry";
 import { type ChartInput, DEFAULT_UI } from "../charts/prepare";
 import { getChartTheme } from "../charts/themes";
 import { type Client, errText, formatSize } from "../client";
@@ -388,11 +389,12 @@ async function exportSession(c: Client, id: string): Promise<string> {
       } catch { /* 这一张交给后端标成「未能导出」 */ }
     });
   }
+  const edited = flintSnapshots(); // U7-5：开着且改过的字段编辑图，后端并列放在原图后面
   if (inDesktopShell()) {
-    const r = await c.exportSessionToDisk(id, charts);
+    const r = await c.exportSessionToDisk(id, charts, edited);
     return `已导出到 ${r.path}`;
   }
-  const blob = await c.exportSessionFile(id, charts);
+  const blob = await c.exportSessionFile(id, charts, edited);
   const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement("a"), { href: url, download: `${(d.title || "会话").replace(/[\\/:*?"<>|]/g, "_")}.html` });
   a.click();

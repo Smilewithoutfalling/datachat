@@ -22,28 +22,61 @@ class SessionExportError(ValueError):
     pass
 
 
-def decode_client_pngs(charts: dict | None) -> dict[str, dict[int, bytes]]:
-    """{message_id: {index: data_url}} → {message_id: {index: png_bytes}}；非 PNG / 超限抛 SessionExportError。"""
+EDITED_NOTE = "字段编辑图（未保存，仅本次导出）"
+MAX_CAPTION = 200
+
+
+def _decode_png(url) -> bytes:
+    m = _DATA_URL.match(url or "") if isinstance(url, str) else None
+    if not m:
+        raise SessionExportError("图表必须是 PNG data URL")
+    try:
+        raw = base64.b64decode(m.group(1), validate=False)
+    except ValueError:
+        raise SessionExportError("图表 base64 解码失败") from None
+    if not raw.startswith(PNG_MAGIC):
+        raise SessionExportError("图表不是 PNG")
+    return raw
+
+
+def _index(k) -> int:
+    try:
+        return int(k)
+    except (TypeError, ValueError):
+        raise SessionExportError("图表序号不对") from None
+
+
+def decode_export_images(charts: dict | None, edited: dict | None = None
+                         ) -> tuple[dict[str, dict[int, bytes]], dict[str, dict[int, tuple[bytes, str]]]]:
+    """charts：{message_id: {序号: data_url}}；edited（U7-5 字段编辑图）：{message_id: {序号: {png, caption}}}。
+    两者合计算 48 MB 上限；非 PNG / 超限 / 格式不对抛 SessionExportError。"""
     out: dict[str, dict[int, bytes]] = {}
+    ed: dict[str, dict[int, tuple[bytes, str]]] = {}
     total = 0
+
+    def add(raw: bytes) -> bytes:
+        nonlocal total
+        total += len(raw)
+        if total > MAX_CLIENT_PNG_BYTES:
+            raise SessionExportError("图表合计超过 48 MB")
+        return raw
+
     for mid, items in (charts or {}).items():
         if not isinstance(items, dict):
             raise SessionExportError("charts 格式不对")
         for k, url in items.items():
-            m = _DATA_URL.match(url or "") if isinstance(url, str) else None
-            if not m:
-                raise SessionExportError("图表必须是 PNG data URL")
-            try:
-                raw = base64.b64decode(m.group(1), validate=False)
-            except ValueError:
-                raise SessionExportError("图表 base64 解码失败") from None
-            if not raw.startswith(PNG_MAGIC):
-                raise SessionExportError("图表不是 PNG")
-            total += len(raw)
-            if total > MAX_CLIENT_PNG_BYTES:
-                raise SessionExportError("图表合计超过 48 MB")
-            out.setdefault(str(mid), {})[int(k)] = raw
-    return out
+            out.setdefault(str(mid), {})[_index(k)] = add(_decode_png(url))
+    for mid, items in (edited or {}).items():
+        if not isinstance(items, dict):
+            raise SessionExportError("edited 格式不对")
+        for k, item in items.items():
+            if not isinstance(item, dict):
+                raise SessionExportError("edited 格式不对")
+            caption = item.get("caption") or ""
+            if not isinstance(caption, str):
+                raise SessionExportError("edited 格式不对")
+            ed.setdefault(str(mid), {})[_index(k)] = (add(_decode_png(item.get("png"))), caption[:MAX_CAPTION])
+    return out, ed
 
 
 # ---------- Markdown 子集 ----------
@@ -129,11 +162,18 @@ th{background:#EEF4FB;font-weight:600}tbody tr:nth-child(even){background:#F7F7F
 pre{background:#F7F7F9;border-radius:8px;padding:12px;overflow:auto;font-size:12px}
 details summary{cursor:pointer;color:#6E6E73;font-size:13px}
 .muted{color:#6E6E73;font-size:13px}
+figure.edited figcaption{color:#6E6E73;font-size:13px;margin:0 0 6px}
 """
 
 
 def _img(png: bytes, alt: str) -> str:
     return f'<figure><img alt="{html.escape(alt)}" src="data:image/png;base64,{base64.b64encode(png).decode()}"></figure>'
+
+
+def _edited_img(png: bytes, caption: str, alt: str) -> str:
+    cap = f'<br>{html.escape(caption)}' if caption else ""
+    return (f'<figure class="edited"><figcaption>{html.escape(EDITED_NOTE)}{cap}</figcaption>'
+            f'<img alt="{html.escape(alt)}" src="data:image/png;base64,{base64.b64encode(png).decode()}"></figure>')
 
 
 def _local_time(iso: str) -> str:
@@ -146,7 +186,8 @@ def _local_time(iso: str) -> str:
 
 
 def build_html(*, title: str, dataset: str, exported_at: str, turns: list[dict]) -> str:
-    """turns: [{"question", "answer", "answer_status", "charts": [png bytes or None], "result_text"}]"""
+    """turns: [{"question", "answer", "answer_status", "charts": [png bytes or None], "result_text",
+    "edited": {序号: (png bytes, 字段说明)}（可缺）}]。字段编辑图紧跟在同序号原图后面（U7-5，并列）。"""
     exported_at = _local_time(exported_at)
     body = []
     for n, t in enumerate(turns, 1):
@@ -156,11 +197,15 @@ def build_html(*, title: str, dataset: str, exported_at: str, turns: list[dict])
         elif t.get("answer_status") and t["answer_status"] != "done":
             parts.append('<p class="muted">这一轮没有完成。</p>')
         missing = 0
+        edited = t.get("edited") or {}
         for k, png in enumerate(t.get("charts") or []):
             if png:
                 parts.append(_img(png, f"第 {n} 轮图表 {k + 1}"))
             else:
                 missing += 1
+            if k in edited:
+                epng, caption = edited[k]
+                parts.append(_edited_img(epng, caption, f"第 {n} 轮图表 {k + 1} 的字段编辑图"))
         if missing:
             parts.append(f'<p class="muted">有 {missing} 张图未能导出，请在应用里查看。</p>')
         if t.get("result_text"):

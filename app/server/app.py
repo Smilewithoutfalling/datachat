@@ -167,6 +167,8 @@ class ViewBody(BaseModel):
 
 class SessionExportBody(BaseModel):
     charts: dict[str, dict[str, str]] = Field(default_factory=dict)   # 原型：前端离屏渲染的 ECharts 图 {message_id: {序号: PNG data URL}}
+    # U7-5：字段编辑图 {message_id: {序号: {"png": PNG data URL, "caption": 字段说明}}}，导出时并列在原图后面
+    edited: dict[str, dict[str, dict]] = Field(default_factory=dict)
 
 
 class SessionPatch(BaseModel):
@@ -734,11 +736,11 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
                        download: bool = Query(False), db=Depends(db_dep)):
         """整段会话导出为自包含 HTML（提问、回答、图表、结果数据）。download=1 直接回文件（浏览器模式），
         否则与代码 / 结果表导出一样写进「下载」文件夹，回 {path, filename}。"""
-        from app.server.session_export import SessionExportError, build_html, decode_client_pngs, read_png
+        from app.server.session_export import SessionExportError, build_html, decode_export_images, read_png
         s = get_or_404(db, ChatSession, session_id)
         ds = db.get(Dataset, s.dataset_id)
         try:
-            client_pngs = decode_client_pngs(body.charts if body else None)
+            client_pngs, edited = decode_export_images(body.charts if body else None, body.edited if body else None)
         except SessionExportError as e:
             raise HTTPException(400, str(e)) from None
         turns, q = [], None
@@ -760,7 +762,8 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
             if not rec.get("charts") and rec.get("chart_path"):
                 pngs.append(read_png(rec.get("chart_path"), chart_dir))
             turns.append({"question": q.content if q else "", "answer": m.content, "answer_status": m.status,
-                          "charts": pngs, "result_text": rec.get("result_text") or ""})
+                          "charts": pngs, "result_text": rec.get("result_text") or "",
+                          "edited": {k: v for k, v in edited.get(m.id, {}).items() if 0 <= k < len(pngs)}})
             q = None
         if q is not None:
             turns.append({"question": q.content, "answer": "", "answer_status": "unanswered", "charts": [], "result_text": ""})
