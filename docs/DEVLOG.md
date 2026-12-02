@@ -12120,5 +12120,5 @@ S 11-25 授权小问题自定，按此口径执行。
 - e2e `f4-label-toggle.spec.ts` 改为经标记卡操作：工具栏无勾选；关第一张 → 第一张画面变、第二张不变、chartUi:bar 未写；会话导出第一张变、第二张逐字节不变；刷新保持；再打开后两张导出与改之前逐字节相同。
 - 测试（本机）：lint、tsc、build 通过；vitest 全量 1036 passed（净增 1）；e2e 去视觉 53 passed。全量 pytest 交给 CI（只改前端）。
   - 回退红：`set("label")` 改回写图型开关后，vitest 新增那条红；重新 build 后 e2e `f4-label-toggle`、`f3-switches`「同图型的新图继承」两条红。
-- f4-visual：工具栏去掉勾选，视觉 11、25 基线预计再变，取 CI actual。
+- f4-visual：工具栏去掉勾选，视觉 11、25 基线变（CI run 46832046790 web job 红，只这两张）。两张换成该 run 的 CI actual；11 与 U7-8 之前的基线逐字节相同，25 与之前不完全相同（未逐像素查因）。其余视觉基线不变。
 - BACKLOG U7-9 改为「已实现」。
