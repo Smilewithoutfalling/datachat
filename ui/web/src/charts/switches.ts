@@ -57,6 +57,7 @@ export function resolveSwitches(st: StoredSwitches, kind: Kind, cats: number): S
   return { ...st, label: st.label ?? designLabel(kind, cats).on };
 }
 
+export const SORT_LABEL: Record<Switches["sort"], string> = { off: "不排序", desc: "降序", asc: "升序" };
 export const SWITCH_LABEL: Record<SwitchName, string> = {
   label: "数值标签", legend: "图例位置", stack: "堆叠", smooth: "平滑", gradient: "渐变",
   radius: "圆角", sort: "排序", marks: "平均线和极值", zoom: "缩放",

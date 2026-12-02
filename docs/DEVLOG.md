@@ -12001,7 +12001,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - 本机：test_license_gate + test_desktop_installer + test_gen_update_key 全绿。全量交给 CI。
 - 未做：#186 验收第二条「同一 commit 隔天重跑 licenses，NOTICES 仍一致」，要等合并后隔天 rerun 才有两个 run id，届时贴 #186 再关。
 
-## [239] 2026-12-02 U7-6 方案：标记卡接到字段编辑图（只改文档）· commit <待提交>
+## [239] 2026-12-02 U7-6 方案：标记卡接到字段编辑图（只改文档）· commit ad5cb97（PR #188）
 
 - 回填：[238] = 85c5531（PR #187）。head 7ffefe2 上 tests 46781506984、desktop 46781506877、licenses 46781506878、sidecar 46781506915 均 success；之后在 master 上手动触发的 licenses 46784229799 也是 success。
 - 依据：S 在 2026-12-02 09:33（北京）宣布前端解冻，同意先写 U7-6 方案（按「方案先行」，方案单独开 PR）。
@@ -12009,3 +12009,16 @@ S 11-25 授权小问题自定，按此口径执行。
 - 实测：2026-12-02 用 flint-chart 1.1.1 编译了 5 种图型，看到三点：图例竖排在右侧；轴标签、轴名、图例的字号写死为 12；「柱状图 + 颜色字段」会自带 stack。由此发现 `withLabels` 在这种情况下仍把标签放在柱顶，写进方案第 3 条，和实现一起修。
 - BACKLOG U7-6 更正：标记卡本来没有「轴名」这一项，原验收里的「改轴名」改为「改标题」。
 - S 2026-12-02 09:36（北京）/ 01:36（UTC）评审通过：堆叠、图例置灰；状态只放内存、不继承主图；轴名不做。
+
+## [240] 2026-12-02 U7-6 实现：标记卡接到字段编辑图 · commit <待提交>
+
+- 回填：[239] = ad5cb97（PR #188），head db48175 上 tests 46788631408 success。S 12-02 09:36 北京批准方案和动代码，CI 绿后按 11-26 规则直接 squash。
+- 只改 `ui/web`（B 组，`code_sha12` 不变，不跑内网评测）；字段编辑入口默认关，主图代码路径不变。
+- FlintEditor.tsx：`buildOption` 最后一个参数从 `labels: boolean` 改为 `marks: FlintMarks`（存储态开关 + 层 1 补丁），管线按方案第 3 条：编译 → toPlainJson → recolor → applyLayer1To → applyFlintFont → applySwitchesTo（label 关、legend 固定、stack 取编译结果）→ withLabels → cleanup。新增 `FLINT_KIND`、`flintShape`、`FLINT_LOCKED`、`FLINT_FONT_KEYS`、`applyFlintFont`、`isStacked`、`resolveMarks`。工具栏的「数值标签」复选框删掉，换成「标记」按钮（复用 MarksCard）；能排序时工具栏多一个排序下拉。换图型、换颜色字段时清系列色。导出时若填了标题，标题带用它，并在取图前临时隐藏画布里的 title，避免出现两遍。
+- withLabels：按编译结果是否带 `stack` 决定柱内或柱顶，修「柱状图 + 颜色字段」标签和上一段重叠。
+- MarksCard.tsx：新增 `locked` 属性（置灰行带说明，不渲染开关）；没传 `onApplyToKind` 时底部不显示「应用到所有」两行。主图不传 `locked`、照旧传 `onApplyToKind`，行为不变。
+- 搬家（无行为变化）：`itemNames` 从 EChart.tsx 移到 marksGroups.ts，`SORT_LABEL` 移到 switches.ts，供两边共用。
+- 偏离方案：①字号写的五处登记在 FlintEditor 的 `FLINT_FONT_KEYS`，不进 `LAYER1_KEYS`——layer1.test.ts 的机制测试要求表里没有死条目，而主图不写这几处；值仍只取 FONT_SIZES。②方案写「Flint 图例在右侧」，柱图的 legend 本来没有 textStyle，字号「中」时不补这一项（测试按「不是 16」断言）。③注册 DataZoomInside、MarkLine、MarkPoint 三个组件（缩放、平均线和极值要用；和主图 register.ts 同一组）。
+- 测试：FlintEditor.test.ts 新增「标记卡（U7-6）」8 条（标题、字号五处、y 轴范围和系列色、六个开关、堆叠和图例不生效、堆叠时圆角只画最上一段、柱+颜色标签 inside、标签设计默认）；注入测试每种图型从 2 轮改为 3 轮（加「标记全开 + 载荷标题」），仍无 formatter / rich / graphic、renderMode 仍 richText。e2e f4-flint-inject 改为每种图型两轮：重置后默认、标记全开 + 载荷标题（经标记卡点选）。
+- 本机：tsc、eslint 通过；vitest 1024 passed；e2e f4-flint-inject 1 passed（1.1m）；e2e 全量（去掉视觉四条，arm64 视觉红属预期）49 passed、1 failed（f3-errors「上游回显问题」，单跑 2 passed，与本改动无关，判为偶发）。f4-visual 基线由 CI 跑。
+- 未做：U7-5（导出 HTML 读编辑图）按顺序下一步先写方案；轴名编辑另立方案。

@@ -38,7 +38,7 @@ export function groupValue(g: Group, ctx: { shape: Shape; sw: Switches; edit: Ed
 }
 
 export function MarksCard({ shape, sw, onSwitch, edit, onChange, items, palette, pieCount, placement, onReset, dirty, labelTooMany,
-  xName = "", titlePlaceholder = "", hasKindDefault = false, onApplyToKind, onClearKind, onDone }: {
+  xName = "", titlePlaceholder = "", hasKindDefault = false, onApplyToKind, onClearKind, onDone, locked = {} }: {
   shape: Shape;
   sw: Switches;
   onSwitch: <K extends SwitchName>(s: K, v: Switches[K]) => void;
@@ -57,6 +57,7 @@ export function MarksCard({ shape, sw, onSwitch, edit, onChange, items, palette,
   onApplyToKind?: () => void;
   onClearKind?: () => void;
   onDone?: () => void;
+  locked?: Partial<Record<SwitchName, string>>; // U7-6：字段编辑图上置灰的开关（值是置灰说明）；没传「应用到所有」时底部不显示那一行
 }) {
   const uid = useId();
   // V2a 验收 P0-3：打开时默认展开第一组（颜色），免得只剩组头、内容区是空的
@@ -99,7 +100,13 @@ export function MarksCard({ shape, sw, onSwitch, edit, onChange, items, palette,
       {note}
     </label>
   );
-  const check = (s: "label" | "stack" | "smooth" | "gradient" | "radius" | "marks" | "zoom") =>
+  const lockedRow = (s: SwitchName, why: string) => (
+    <div key={s} className="marks-item sw locked" data-testid={`marks-locked-${s}`}>
+      <span className="marks-key">{SWITCH_LABEL[s]}</span>
+      <span className="marks-note plain">{why}</span>
+    </div>
+  );
+  const check = (s: "label" | "stack" | "smooth" | "gradient" | "radius" | "marks" | "zoom") => locked[s] ? lockedRow(s, locked[s]) :
     toggleSwitch(SWITCH_LABEL[s], sw[s] === true, (v) => onSwitch(s, v),
       s === "label" && labelTooMany ? <span className="marks-note" data-testid="label-too-many">类目过多，数值标签默认关闭</span> : null);
   const renderItem = (it: Item) => {
@@ -142,6 +149,7 @@ export function MarksCard({ shape, sw, onSwitch, edit, onChange, items, palette,
         return toggleSwitch("合并为'其他'", edit.other, (v) => onChange({ other: v }),
           <span className="marks-note plain">超过 {PIE_TOP_N + 1} 项时，前 {PIE_TOP_N} 项以外合并为'其他'</span>);
       case "legend":
+        if (locked.legend) return lockedRow("legend", locked.legend);
         return (
           <div key={it} className="marks-item">
             <span className="marks-key">{SWITCH_LABEL.legend}</span>
@@ -248,8 +256,8 @@ export function MarksCard({ shape, sw, onSwitch, edit, onChange, items, palette,
       </div>
       <div className="marks-foot">
         <p className="marks-hint">改动只作用于这张图，不改动原始数据。</p>
-        <button type="button" className="marks-apply" onClick={onApplyToKind}>应用到所有{kindLabel}</button>
-        <p className="marks-hint">已单独改过的图保持不变</p>
+        {onApplyToKind && <button type="button" className="marks-apply" onClick={onApplyToKind}>应用到所有{kindLabel}</button>}
+        {onApplyToKind && <p className="marks-hint">已单独改过的图保持不变</p>}
         <button type="button" className="primary marks-done" onClick={onDone}>完成</button>
       </div>
     </div>
