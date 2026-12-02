@@ -46,3 +46,25 @@ describe("预览表筛选：值被截断时全选不能应用", () => {
     expect(screen.queryByTestId("col-trunc-note")).toBeNull();
   });
 });
+
+describe("U7-2（#202）：长文本显示 label、回传比较键", () => {
+  it("两个显示相同的长文本：菜单里显示两行截断文本，取消其一后回传的是另一个的键", async () => {
+    const shown = "长".repeat(200) + "…";
+    const values = [
+      { value: shown + "#aaaaaaaaaaaaaaaa", label: shown, count: 1 },
+      { value: shown + "#bbbbbbbbbbbbbbbb", label: shown, count: 1 },
+      { value: "短", label: "短", count: 1 },
+    ];
+    const tableView = vi.fn().mockResolvedValue({ ...table, rows: [["x"]], matched_rows: 1, row_numbers: [1] });
+    const c = { columnValues: vi.fn().mockResolvedValue({ rows: 3, distinct: 3, truncated: false, values }), tableView };
+    render(<PreviewTable table={table as never} server={{ c: c as never, datasetId: "d" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "编号 列操作" }));
+    await waitFor(() => expect(screen.getAllByText(shown)).toHaveLength(2));
+    expect(screen.queryByText(/#aaaa/)).toBeNull();
+    fireEvent.click(screen.getAllByText(shown)[0].closest("label")!.querySelector("input")!);
+    fireEvent.click(screen.getByRole("button", { name: "应用" }));
+    await waitFor(() => expect(tableView).toHaveBeenCalledTimes(1));
+    const body = tableView.mock.calls[0][1] as { filters: Record<string, string[]> };
+    expect(new Set(body.filters["0"])).toEqual(new Set([shown + "#bbbbbbbbbbbbbbbb", "短"]));
+  });
+});
