@@ -4,6 +4,7 @@ import { dataUrlBytes } from "./charts/pngSaver";
 import { parseSse } from "./sse";
 import { decodeTitleHeader } from "./titles";
 import type { Ev } from "./turn";
+import type { FlintSnapshot } from "./charts/flintRegistry";
 import type {
   Agent, Catalog, Connection, ConnectionIn, Connections, ConnectionTest, ConnKey, Dataset, DatasetDetail, DatasetNote, KeyStatus,
   ModelList, NoteImport, NoteIn, PreviewTableOk, Rating, Session, SessionDetail, Settings, SettingsTest,
@@ -107,10 +108,11 @@ export function client(api: Api) {
       api.json<PreviewTableOk & { matched_rows: number; row_numbers: number[] }>(`/datasets/${encodeURIComponent(id)}/view`, jsonBody("POST", body)),
     // 原型：整段会话导出为 HTML。charts 是前端离屏渲染的 ECharts 图 {message_id: {序号: PNG data URL}}。
     // download=true 直接拿文件（浏览器模式）；否则后端写进下载文件夹，返回路径（桌面模式）。
-    exportSessionFile: async (id: string, charts: Record<string, Record<string, string>>) =>
-      (await api.request(`/sessions/${encodeURIComponent(id)}/export?download=1`, jsonBody("POST", { charts }))).blob(),
-    exportSessionToDisk: (id: string, charts: Record<string, Record<string, string>>) =>
-      api.json<ExportedFile>(`/sessions/${encodeURIComponent(id)}/export`, jsonBody("POST", { charts })),
+    // edited（U7-5）：开着且改过的字段编辑图 {message_id: {序号: {png, caption}}}，导出时并列在原图后面。
+    exportSessionFile: async (id: string, charts: Record<string, Record<string, string>>, edited: Record<string, Record<string, FlintSnapshot>> = {}) =>
+      (await api.request(`/sessions/${encodeURIComponent(id)}/export?download=1`, jsonBody("POST", { charts, edited }))).blob(),
+    exportSessionToDisk: (id: string, charts: Record<string, Record<string, string>>, edited: Record<string, Record<string, FlintSnapshot>> = {}) =>
+      api.json<ExportedFile>(`/sessions/${encodeURIComponent(id)}/export`, jsonBody("POST", { charts, edited })),
 
     settings: () => api.json<Settings>("/settings"),
     saveSettings: (s: Partial<Settings>) => api.json<Settings>("/settings", jsonBody("PUT", s)),

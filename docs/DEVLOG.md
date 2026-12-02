@@ -12023,9 +12023,31 @@ S 11-25 授权小问题自定，按此口径执行。
 - 本机：tsc、eslint 通过；vitest 1024 passed；e2e f4-flint-inject 1 passed（1.1m）；e2e 全量（去掉视觉四条，arm64 视觉红属预期）49 passed、1 failed（f3-errors「上游回显问题」，单跑 2 passed，与本改动无关，判为偶发）。f4-visual 基线由 CI 跑。
 - 未做：U7-5（导出 HTML 读编辑图）按顺序下一步先写方案；轴名编辑另立方案。
 
-## [241] 2026-12-02 U7-5 方案：会话导出带上字段编辑图（只改文档）· commit <待提交>
+## [241] 2026-12-02 U7-5 方案：会话导出带上字段编辑图（只改文档）· commit a27dc86（PR #190）
 
 - 回填：[240] = 7fc53a9（PR #189），head a31f1f8 上 tests 46797218918、desktop 46797218907、sidecar 46797218971 均 success。
 - phase5 新增一节「U7-5：会话导出带上字段编辑图」：进导出的条件（面板开着且改过）、呈现方式（建议原图后并列附编辑图，待 S 定）、前端登记表、后端 `edited` 字段（B 组，和 `charts` 合计 48 MB 上限）、验收。
 - 顺带发现：会话导出给主图传的是 `DEFAULT_UI`，主图标记卡的改动也不进导出；写进第 5 条，不在本节。
 - BACKLOG U7-5 改为「方案已写，待评审」。
+
+## [242] 2026-12-02 U7-5 实现：会话导出在原图后并列附上字段编辑图（#191）· commit <待提交>
+
+- 回填：[241] = a27dc86（PR #190），head 9500f2b 上 tests 46800080845 success。S 2026-12-02 11:05 北京定为并列，11:24 同意合并。
+- issue：#191（本条），#192（U7-7：主图标记卡改动进会话导出，依赖本条，先出方案）。
+- 后端（B 组，不在 `_AFFECTS_RESULTS`，不跑内网；`code_sha12` 会变）：
+  - `SessionExportBody.edited`：`{message_id: {序号: {png, caption}}}`。
+  - `session_export.decode_export_images(charts, edited)` 取代 `decode_client_pngs`，同一套 PNG 校验，两者合计 48 MB；序号不是整数也返回 400。caption 截到 200 字。
+  - `build_html` 在同序号原图后插 `<figure class="edited">`：固定说明「字段编辑图（未保存，仅本次导出）」，下一行是字段说明，两行都先 `html.escape`。`message_id` 对不上或序号越界时忽略。
+- 前端：
+  - 新文件 `charts/flintRegistry.ts`（登记、注销、`flintSnapshots`）。
+  - `FlintEditor` 接收 `editKey`，开着就登记；字段、图型、汇总方式都没改且 `marksDirty` 为假时返回 null。
+  - 取图用 `snapshotPng`，走同一条 `buildOption`：960×540，`animation:false`，2 倍像素，主题底色，不加标题带。
+  - `exportSession` 带上 `edited`，`client.ts` 两个导出函数加参数。
+- 与方案的偏离：
+  - 方案第 4 条写「解码复用 `decode_client_pngs`」，实现改成 `decode_export_images` 一个函数同时解两类图。理由：合计 48 MB 要共用一个计数；`decode_client_pngs` 已无调用方，删除。
+  - 请求体每项带 `caption`，没有沿用 charts 那种「只有 data URL」的结构。理由：说明文字来自前端状态，后端拿不到。
+- 测试：
+  - pytest `tests/test_proto_table_export.py` +6：`test_build_html_puts_edited_right_after_its_chart`、`test_build_html_without_edited_is_unchanged`、`test_edited_caption_is_escaped`（回退红：去掉转义后红）、`test_decode_edited_validates_and_shares_budget`、`test_export_endpoint_edited`、`test_export_endpoint_edited_with_real_chart`。
+  - vitest `charts/flintRegistry.test.ts` 5 个。
+  - e2e 新增 `f4-flint-export.spec.ts` 1 个，覆盖四步：基线 → 打开没改 → 改图型 → 关面板。回退红：`exportSession` 不带 `edited` 时红。
+- BACKLOG U7-5 改为「已实现」。
