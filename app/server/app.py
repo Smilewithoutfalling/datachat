@@ -99,6 +99,7 @@ TIMEOUT_RANGE = (5.0, 600.0)
 PREVIEW_MAX_ROWS = 100
 PREVIEW_DEFAULT_ROWS = 20    # 上传后随响应带回的预览行数
 PREVIEW_CELL_MAX = 200       # 单元格超长截断（按文本渲染，T9）
+VIEW_CACHE_MAX_BYTES = 512 * 1024 * 1024   # U7-4（#204）：预览表缓存的字节上限（df.memory_usage(deep=True) 之和）
 EXPORT_TIMEOUT = 60          # 导出结果表时在沙箱里重跑代码的超时（秒）；分析时默认 20，导出放宽
 CHART_NAME = re.compile(r"^chart_[0-9_]+_[0-9a-f]{6}\.png$")
 FEEDBACK_NOTE_MAX = 1000
@@ -461,8 +462,14 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
 
     from collections import OrderedDict
     _view_cache: OrderedDict = OrderedDict()     # (数据集 id, 表名, 各文件 mtime+size) → (filename, df, enc)
+    _view_bytes: dict = {}                       # 同键 → 入缓存时 df.memory_usage(deep=True) 之和
     _view_lock = threading.Lock()
     VIEW_CACHE_MAX = 4                           # 只缓存最近看的几张表；调用方不得原地修改 df
+
+    def _evict_oldest():
+        k, v = _view_cache.popitem(last=False)
+        _view_bytes.pop(k, None)
+        _keys_cache.pop(id(v[1]), None)
 
     def load_one_table(ds: Dataset, table: str):
         """带小缓存的 _load_one_table：列菜单和排序筛选会对同一张表连续请求，不必每次重读文件。
@@ -481,12 +488,20 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
                 return _view_cache[key]
         hit = _load_one_table(ds, table)
         if stamp is not None:
+            try:
+                size = int(hit[1].memory_usage(deep=True).sum())
+            except Exception:  # noqa: BLE001  记不了账就按上限算，只留这一张
+                size = VIEW_CACHE_MAX_BYTES
             with _view_lock:
                 for k in [k for k in _view_cache if k[0] == ds.id and k[1] == table]:
+                    _view_bytes.pop(k, None)
                     _keys_cache.pop(id(_view_cache.pop(k)[1]), None)
                 _view_cache[key] = hit
-                while len(_view_cache) > VIEW_CACHE_MAX:
-                    _keys_cache.pop(id(_view_cache.popitem(last=False)[1][1]), None)
+                _view_bytes[key] = size
+                # U7-4（#204）：张数和字节都设上限，从最旧的淘汰；刚读的这一张总留下（列菜单、排序会连着请求它）
+                while len(_view_cache) > 1 and (len(_view_cache) > VIEW_CACHE_MAX
+                                                or sum(_view_bytes.values()) > VIEW_CACHE_MAX_BYTES):
+                    _evict_oldest()
         return hit
 
     def _load_one_table(ds: Dataset, table: str):

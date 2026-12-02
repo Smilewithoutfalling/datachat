@@ -90,6 +90,56 @@ def test_view_cache_invalidates_when_file_changes(tmp_path):
     assert c.get(f"/datasets/{ds}/values", params=q, headers=H).json()["rows"] == 6
 
 
+def _counting_reads(monkeypatch):
+    import app.tools.csv_io as csv_io
+    real, calls = csv_io.read_csv_with_encoding, []
+
+    def wrapped(path, *a, **k):
+        calls.append(os.path.basename(path))
+        return real(path, *a, **k)
+    monkeypatch.setattr(csv_io, "read_csv_with_encoding", wrapped)
+    return calls
+
+
+def _two_datasets(tmp_path):
+    c = TestClient(create_app(str(tmp_path / "home"), TOKEN))
+    ids = []
+    for n in ("a", "b"):
+        p = tmp_path / f"{n}.csv"
+        p.write_text(CSV, encoding="utf-8")
+        ids.append(upload(c, str(p))["id"])
+    return c, ids
+
+
+def test_view_cache_evicts_oldest_over_byte_cap(tmp_path, monkeypatch):
+    """U7-4（#204）：两张表加起来超过字节上限时淘汰最旧的一张，刚读的留下。"""
+    import app.server.app as srv
+    c, (a, b) = _two_datasets(tmp_path)
+    calls = _counting_reads(monkeypatch)
+    q = {"table": "df", "col": 0}
+    c.get(f"/datasets/{a}/values", params=q, headers=H)
+    import pandas as pd
+    one = int(pd.read_csv(tmp_path / "a.csv").memory_usage(deep=True).sum())
+    monkeypatch.setattr(srv, "VIEW_CACHE_MAX_BYTES", int(one * 1.5))     # 放得下一张，放不下两张
+    c.get(f"/datasets/{b}/values", params=q, headers=H)
+    c.get(f"/datasets/{b}/values", params=q, headers=H)                  # b 命中
+    c.get(f"/datasets/{a}/values", params=q, headers=H)                  # a 已被淘汰，重读
+    assert calls == ["a.csv", "b.csv", "a.csv"]
+
+
+def test_view_cache_keeps_single_table_over_cap(tmp_path, monkeypatch):
+    """U7-4（#204）：单张表自己就超上限也留在缓存里，连续请求只读一次文件；张数上限照旧。"""
+    import app.server.app as srv
+    c, (a, _b) = _two_datasets(tmp_path)
+    calls = _counting_reads(monkeypatch)
+    monkeypatch.setattr(srv, "VIEW_CACHE_MAX_BYTES", 1)
+    q = {"table": "df", "col": 0}
+    for _ in range(3):
+        c.get(f"/datasets/{a}/values", params=q, headers=H)
+    c.post(f"/datasets/{a}/view", json={"table": "df", "sort_col": 1}, headers=H)
+    assert calls == ["a.csv"]
+
+
 def test_export_html_escapes_and_validates_png(tmp_path):
     c, ds = setup(tmp_path)
     s = c.post("/sessions", json={"dataset_id": ds}, headers=H).json()
