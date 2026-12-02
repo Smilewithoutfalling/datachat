@@ -153,14 +153,28 @@ describe("F3 第五步：EChart 的开关与换图型", () => {
 
   // P2-18（S 10-22 r3，判定表改动）：柱图数值标签设计默认开，所以这条从"勾上"改成"取消勾选"：用户主动关 = 存 false，两张图一起关
   test("开关：点一下即重设 option，偏好写进 datachat.chartUi:<kind>，同图型的另一张图立即跟着变", () => {
+    // U7-9（判定表改动，issue #199）：数值标签改为只管这一张图，这条改用「圆角」验图型开关的同步
     render(<><EChart spec={spec("bar")} /><EChart spec={spec("bar-untitled")} /></>);
+    const spies = created.map((c) => vi.spyOn(c, "setOption"));
+    const box = within(group("形状")).getAllByRole("switch", { name: "圆角" })[0] as HTMLInputElement;
+    const was = box.checked;
+    fireEvent.click(box);
+    expect(JSON.parse(localStorage.getItem("datachat.chartUi:bar")!).radius).toBe(!was);
+    for (const s of spies) expect(s).toHaveBeenCalled();
+    expect(created).toHaveLength(2);
+  });
+
+  test("U7-9：标记卡里的数值标签只管这一张图，不写图型开关，同图型的另一张图不变", () => {
+    render(<><EChart spec={spec("bar")} editKey="m1:1" /><EChart spec={spec("bar-untitled")} editKey="m2:1" /></>);
     const spies = created.map((c) => vi.spyOn(c, "setOption"));
     const box = within(group("标签")).getAllByRole("switch", { name: "数值标签" })[0] as HTMLInputElement;
     expect(box.checked).toBe(true);
     fireEvent.click(box);
-    expect(JSON.parse(localStorage.getItem("datachat.chartUi:bar")!).label).toBe(false);
-    for (const s of spies) expect(lastOption(s).series[0].label).toBeUndefined();
-    expect(created).toHaveLength(2);
+    expect(box.checked).toBe(false);
+    expect(localStorage.getItem("datachat.chartUi:bar")).toBeNull();
+    expect(lastOption(spies[0]).series[0].label).toBeUndefined();
+    expect(spies[1]).not.toHaveBeenCalled();
+    expect((created[1].getOption() as { series: { label?: { show?: boolean } }[] }).series[0].label?.show).toBe(true);
   });
 
   describe("P2-18 数值标签的设计默认（S 10-22 r3）", () => {
@@ -213,8 +227,8 @@ describe("F3 第五步：EChart 的开关与换图型", () => {
   test("不兼容的开关不渲染：单系列柱图的形状组只有圆角；工具栏只有五个控件（U1 起含主题）", () => {
     render(<EChart spec={spec("bar")} />);
     const ctl = screen.getByTestId("chart-controls");
-    // U7-8：工具栏多一个每张图的「数值标签」勾选（判定表改动，issue #196）
-    expect(within(ctl).queryAllByRole("checkbox").map((c) => c.closest("label")?.textContent)).toEqual(["数值标签"]);
+    // U7-9：数值标签挪进标记卡，工具栏又没有勾选框了（判定表改回 U7-8 之前，issue #199）
+    expect(within(ctl).queryAllByRole("checkbox")).toEqual([]);
     expect(within(ctl).getAllByRole("combobox").map((c) => c.getAttribute("aria-label"))).toEqual(["图型", "排序", "图表主题"]);
     const shape = group("形状");
     expect(within(shape).queryByRole("switch", { name: "堆叠" })).toBeNull();
@@ -561,7 +575,7 @@ describe("F4 迭代 V1：标记卡", () => {
   });
   const tile = (n: string) => screen.getByRole("button", { name: new RegExp("^" + n) });
 
-  test("工具栏控件集合：只有图型 / 排序（按 COMPAT）/ 数值标签（U7-8，按 COMPAT）/ 主题（U1）/ 标记 / 导出；排序只在单系列非时间柱图和饼图出现", () => {
+  test("工具栏控件集合：只有图型 / 排序（按 COMPAT）/ 主题（U1）/ 标记 / 导出；排序只在单系列非时间柱图和饼图出现", () => {
     const want: Record<string, boolean> = {
       bar: true, "bar-series-20": false, line: false, "line-wide": false, "line-time": false,
       area: false, pie: true, scatter: false, "scatter-multi": false,
@@ -571,8 +585,8 @@ describe("F4 迭代 V1：标记卡", () => {
       const ctl = screen.getByTestId("chart-controls");
       expect([id, within(ctl).getAllByRole("combobox").map((c) => c.getAttribute("aria-label"))]).toEqual([id, sort ? ["图型", "排序", "图表主题"] : ["图型", "图表主题"]]);
       expect([id, within(ctl).getAllByRole("button").map((b) => b.textContent)]).toEqual([id, ["标记", "导出 PNG"]]); // 验收 P0-3：按钮名和浮层标题统一为「标记」（「字段编辑（试验）」默认关，不在此列）
-      // U7-8：数值标签勾选按 COMPAT（散点图没有）
-      expect([id, within(ctl).queryAllByRole("checkbox").map((c) => c.closest("label")?.textContent)]).toEqual([id, id.startsWith("scatter") ? [] : ["数值标签"]]);
+      // U7-9：数值标签挪进标记卡，工具栏没有勾选框（issue #199）
+      expect([id, within(ctl).queryAllByRole("checkbox")]).toEqual([id, []]);
       cleanup();
     }
   });
