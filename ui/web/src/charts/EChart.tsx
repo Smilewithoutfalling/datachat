@@ -34,15 +34,16 @@ import { registerCharts } from "./register";
 import {
   asKind, asXKind, asZoom, canChangeKind, viewFromRendered, compat, EMPTY_VIEW, hiddenFromSelected, KINDS, KIND_LABEL, type Kind, type Shape,
   SWITCHES, SWITCH_LABEL, SWITCH_VALUES, type SwitchName, type Switches, type View,
-  categoryCount, DEFAULT_STORED, designLabel, resolveSwitches, SORT_LABEL,
+  categoryCount, DEFAULT_STORED, designLabel, SORT_LABEL,
 } from "./switches";
 import { getChartTheme, subscribeChartTheme, THEMES } from "./themes";
 import {
-  applyToKind, clearKindEdit, type EditPatch, getEdit, getKindEdit, resolveEdit, setEdit, subscribeEdits,
+  applyToKind, clearKindEdit, type EditPatch, getEdit, getKindEdit, setEdit, subscribeEdits,
 } from "./layer1";
 import { MarksCard, type Placement } from "./MarksCard";
 import { itemNames } from "./marksGroups";
 import { isCompact } from "./compact";
+import { deriveMarks } from "./storedUi";
 import { clearPrefs, getPrefs, setPrefs, subscribePrefs } from "./uiPrefs";
 
 /** spec.table（原型 proto/flint-edit）：出图用的 df，契约见 generated/chart_schema.json 的 table；老 spec 没有。 */
@@ -95,13 +96,13 @@ export function EChart({ spec, editKey }: { spec: ChartSpec; editKey?: string })
   // 设计默认（P2-18）：label 没被用户碰过时按图型和类目数定；类目数按后端原始 option 数
   const cats = useMemo(() => categoryCount(spec.option as Option), [spec]);
   const labelDesign = designLabel(prefKind, cats);
-  const sw = useMemo(() => resolveSwitches(prefs, prefKind, cats), [prefs, prefKind, cats]);
   // V2b B4：层 1 = 图型默认 ← 这张图自己设过的字段（own 只存设过的字段）
   const stored = useSyncExternalStore(subscribeEdits, () => getEdit(editKey));
   const kindDefault = useSyncExternalStore(subscribeEdits, () => getKindEdit(prefKind));
   const [local, setLocal] = useState<EditPatch>({});
   const own = editKey ? stored : local;
-  const edit = useMemo(() => resolveEdit(kindDefault, own), [kindDefault, own]);
+  // U7-7：开关和层 1 的推导与会话导出共用 deriveMarks（storedUi.ts）
+  const { sw, edit } = useMemo(() => deriveMarks(prefKind, cats, prefs, kindDefault, own), [prefKind, cats, prefs, kindDefault, own]);
   const writeOwn = (p: EditPatch) => (editKey ? setEdit(editKey, p) : setLocal(p));
   const changeEdit = (p: EditPatch) => writeOwn({ ...own, ...p });
   const cardId = useId();

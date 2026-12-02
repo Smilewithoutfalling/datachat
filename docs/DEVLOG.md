@@ -12052,7 +12052,7 @@ S 11-25 授权小问题自定，按此口径执行。
   - e2e 新增 `f4-flint-export.spec.ts` 1 个，覆盖四步：基线 → 打开没改 → 改图型 → 关面板。回退红：`exportSession` 不带 `edited` 时红。
 - BACKLOG U7-5 改为「已实现」。
 
-## [243] 2026-12-02 U7-7 方案：会话导出的主图用上标记卡改动（#192，只改文档）· commit <待提交>
+## [243] 2026-12-02 U7-7 方案：会话导出的主图用上标记卡改动（#192，只改文档）· commit d1ef0a2（PR #194）
 
 - 回填：[242] = 97896a3（PR #193），head f168560 上 tests 46805170302、desktop 46805170307、sidecar 46805170304 均 success。#191 已关，关单评论里附了审查表。
 - phase5 新增「U7-7」一节，要点：
@@ -12061,3 +12061,17 @@ S 11-25 授权小问题自定，按此口径执行。
   - 没改过的图改按屏幕的设计默认渲染：柱、线、面积图会带数值标签（P2-18）。这是对现状的修正，现状的导出用 `DEFAULT_UI`，label 为关，和屏幕不一致。
 - 这是按 S 2026-12-02 11:24 北京「不卡 S 的决定自己定」定的，不等评审。
 - BACKLOG 新增 U7-7 行。
+
+## [244] 2026-12-02 U7-7 实现：会话导出的主图用上标记卡改动（#192）· commit <待提交>
+
+- 回填：[243] = d1ef0a2（PR #194），head 0e0b2e4 上 tests 46807818108 success。
+- 新文件 `charts/storedUi.ts`：
+  - `deriveMarks(kind, cats, prefs, kindEdit, own)`：EChart 的开关和层 1 改用它推导，屏幕行为不变。
+  - `storedUi(spec, editKey)`：会话导出用。图型取后端图型，`compact:false`。
+- `Shell.exportSession`：主图的 ui 从 `DEFAULT_UI` 改为 `storedUi(spec, "<message_id>:<序号>")`，序号与 TurnView 给 EChart 的 editKey 一致。函数改为 export，供测试调用。
+- 只改前端，不涉及后端和内网。
+- 测试：
+  - vitest `charts/storedUi.test.ts` 3 个，钉住第 3 条：没改过的柱图 label 为开，饼图为关。
+  - vitest `views/u7-7-export.test.ts` 1 个，mock `exportPng` 断言每张图拿到的 ui；后端已有 PNG 的图不重画。回退红：不传 editKey 时红。
+  - e2e `f4-marks-export.spec.ts` 1 个：改标题后导出图变；清空标题后与改之前逐字节相同。回退红：不传 editKey 时红。
+- BACKLOG U7-7 改为「已实现」。
