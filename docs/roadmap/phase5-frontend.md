@@ -1159,6 +1159,54 @@ A 组净效果（25 屏 360 高）：plot 区高度 −4px（nameGap 多占 4）
 6. **不在本节**（挂 `docs/eval/BACKLOG.md`「原型 UI」）：U7-5 会话导出 HTML 读 table（目前字段编辑后的图不进导出）；U7-6 标记卡（开关、轴名等）接到字段编辑图。另外，Flint 主题只映射色板，不使用 ECharts 主题。
 7. **合入条件**：内网回归评测（`code_sha12` 旧值 → 新值登记进 DEVLOG，对照基线 195/202，owner S）；#150 许可证附录；只读审查复核。
 
+### U7-6：标记卡接到字段编辑图（已定，S 2026-12-02 09:36 北京评审通过；BACKLOG U7-6）
+
+只改前端 `ui/web`（B 组，`code_sha12` 不变，不用跑内网评测）。字段编辑的入口仍然默认关闭（`datachat.flint`），所以默认界面和 f4-visual 基线不变。
+
+**现状（证据）**
+- 字段编辑图的 option 由 `buildOption` 生成（FlintEditor.tsx:209-216）。流程是：Flint 编译 → `toPlainJson` → `recolor` → `withLabels` → `cleanup`。可调的只有图型、汇总方式、数值标签三项，而且数值标签是 Flint 面板自己的复选框，不是标记卡上的开关。
+- 主图的标记卡改的是两层：开关 `Switches`（switches.ts:applySwitchesTo），以及层 1 `Edit`（layer1.ts:applyLayer1To，包括 y 轴范围、系列色、字号、饼图合并、按类目着色、标题）。状态存在 `datachat.chartEdit:<message_id>:<图序号>`，另有图型默认。
+- 标记卡没有「轴名」这一项。BACKLOG 写的「开关、轴名等」不准确：字段编辑图的轴名是 Flint 用字段名生成的（`xAxis.name` 等于 x 字段名）。
+- Flint 的 option 版式和后端的不一样（2026-12-02 用 flint-chart 1.1.1 实测）：
+  - 图例竖排在右侧（`legend.orient=vertical, right`）；
+  - 轴标签、轴名、图例的字号写死为 12（`axisLabel.fontSize`、`nameTextStyle.fontSize`、`legend.textStyle.fontSize`）；
+  - 图型选「柱状图」并放了颜色字段时，系列会自带 `stack:"total"`，结果和「堆叠柱状图」一样。
+- 顺带发现一个问题：`withLabels` 只在 `Stacked Bar Chart` 下把标签放到柱内，所以「柱状图 + 颜色字段」实际画成堆叠后，标签仍在柱顶，会和上一段重叠。这次一起修（见第 3 条）。
+
+**已定**
+1. **图型对应**：字段编辑图用 Flint 图型推出 `Kind`，供兼容表 `COMPAT` 和层 1 判断：柱 / 分组柱 / 堆叠柱 → `bar`，折线 → `line`，面积 → `area`，饼 → `pie`，散点 → `scatter`。系列数取编译后的 `series.length`。`XKind` 取 `category`；字段类型是 DateTime 时取 `time`。
+2. **哪些项接上**：
+
+   | 标记卡项 | 字段编辑图 | 说明 |
+   |---|---|---|
+   | 数值标签 | 接 | 替换掉 Flint 面板自己的复选框，只保留标记卡这一处；仍由 `withLabels` 实现（折线要把点打开） |
+   | 平滑、渐变、圆角、平均线和极值、缩放、排序 | 接 | 直接调用 `applySwitchesTo`，兼容性按第 1 条推出的 `Shape` 判断 |
+   | 堆叠 | 不接，置灰 | 是否堆叠由 Flint 图型决定（堆叠柱、柱 + 颜色），开关和图型二选一会互相打架；置灰说明写「由图型决定」 |
+   | 图例位置 | 不接，置灰 | Flint 的图例是竖排在右侧的版式，`legend.top` 改不出「上 / 下」的效果；置灰说明写「字段编辑图的图例在右侧」 |
+   | y 轴范围、系列色、按类目着色、饼图合并 | 接 | 调用 `applyLayer1To` |
+   | 字号 | 接 | 除了 `textStyle.fontSize`，还要改写 Flint 写死的三处字号（轴标签、轴名、图例），否则改了也看不出变化。这三个键登记进 `LAYER1_KEYS`（值只取 `FONT_SIZES`） |
+   | 标题 | 接 | 屏幕上显示 `edit.title`（经过 `sanitizeTitle`，只写 `title.text` 一处）；导出时标题带优先用它，没有时用现在的 `exportTitle` |
+   | 轴名 | 不做 | 标记卡本来就没有这一项；要新增一个用户可输入的字符串字段，按 switches.ts 头注释的规定需要另立方案。轴名仍等于字段名 |
+   | 应用到所有{图型} | 不显示 | 图型默认是给主图用的，字段编辑图不往里写，也不从中读取 |
+
+3. **管线顺序**：`buildOption` 改为 Flint 编译 → `toPlainJson` → `recolor` → `applyLayer1To` → `applySwitchesTo`（不含 label）→ `withLabels` → `cleanup`。和 `prepare` 一样，`cleanup` 永远放在最后，所以层 1 和开关写进去的任何键都还要过一遍 `BANNED_KEYS`（THREAT_MODEL §2.3a 不变）。不调用 `applyHeadroom` 和 `applyCompact`：Flint 自己算版式和画布尺寸。`withLabels` 改为按编译后是否带 `stack` 来决定标签放在柱内还是柱顶，不再只看图型名（修上面顺带发现的问题）。
+4. **状态**：字段编辑图的标记状态单独存在内存里，**不写 localStorage，也不和主图共用**，关掉字段编辑面板就丢失。理由是字段编辑本身不落库（U7-5 的说法），而且主图的系列色是按系列序号存的，字段编辑图换了颜色字段后，序号对应的系列就变了。打开字段编辑时，开关取设计默认（数值标签按图型的设计默认，类目超过 30 时降为关），层 1 为空。**改了颜色字段或图型时，清空系列色**（序号已经不对应原来的系列）；其他项保留。
+5. **界面**：字段编辑面板的工具栏加一个「标记」按钮，复用 `MarksCard` 组件；面板展开位置和主图一致。「重置」只清字段编辑图自己的状态。原来的「数值标签」复选框删掉。
+
+**验收**
+- vitest `FlintEditor.test.ts`：
+  - 改标题后 option 的 `title.text` 等于清洗后的标题，且整份 option 里没有 formatter（BACKLOG 原定的验收材料）；
+  - 字号改成「大」后，`textStyle`、`xAxis.axisLabel`、`yAxis.nameTextStyle`、`legend.textStyle` 都是 16；
+  - y 轴范围、系列色、渐变、圆角、平均线和极值、缩放、排序各一条，检查写进 option 的键；
+  - 堆叠和图例位置的开关不生效（打开后 option 不变）；
+  - 「柱状图 + 颜色字段」开数值标签时，标签放在 `inside`；
+  - 改颜色字段后系列色被清空。
+- vitest：「注入（审查 H1）」现有的 7 种图型 × 标签开关，扩展为再加一组「所有可接的开关都打开 + 填了标题」，断言仍然没有 formatter、rich、graphic，`tooltip.renderMode` 仍是 `richText`。
+- e2e `f4-flint-inject.spec.ts`：多跑一轮「标记全开 + 标题」，断言和现在相同（不执行脚本，不新增 img / svg / script / iframe，没有 on* 属性，没有 CSP 违规）。
+- e2e：开关关闭时 f4-visual 基线不变（CI）。
+
+**不在本节**：轴名编辑（要另立方案）；字段编辑图的标记状态持久化（随 U7-5「转正式功能时再定是否保存编辑状态」一起定）；把 Flint 的图例版式改成后端那套（需要重排 grid，收益小）。
+
 ## 7. 与前端并行，不在 F 路径上
 - 错误文案脱敏（THREAT_MODEL T11）：单独一个 PR，F2 之后做；先定规则再改阶段 3/4 的代码。
 - A1 自动复跑规则：单独一个闸门 PR，赶在下一次跑闸门之前做（比如验证 B70 时）。方案见下文「A1 错题自动复跑」。
