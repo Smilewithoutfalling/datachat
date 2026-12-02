@@ -35,7 +35,8 @@ function compare(a: Cell, b: Cell, num: boolean): number {
 
 const TRUNC_HINT = "值太多，只列出了一部分。全选无法覆盖没列出的值；要看全部请用「清除筛选」，要筛选请取消勾选不要的值。";
 
-type Counts = { rows: number; distinct: number; truncated: boolean; items: [string, number][] };
+// items：[比较键, 次数, 显示文本]。后端模式下长文本的键带哈希尾巴，显示用后端给的 label（U7-2，#202）
+type Counts = { rows: number; distinct: number; truncated: boolean; items: [string, number, string?][] };
 
 function localCounts(values: Cell[], dtype: string): Counts {
   const m = new Map<string, number>();
@@ -85,10 +86,10 @@ function ColumnMenu({ name, data, sort, filter, onSort, onFilter, onClose, ancho
             onChange={() => setPicked(all ? new Set() : new Set(counts.map(([k]) => k)))} />
           <span>（全选）</span>
         </label>
-        {counts.map(([k, n]) => (
+        {counts.map(([k, n, shown]) => (
           <label key={k} className="col-check">
             <input type="checkbox" checked={picked.has(k)} onChange={() => toggle(k)} />
-            <span className={k === NA ? "na" : undefined}>{labelOf(k)}</span>
+            <span className={k === NA ? "na" : undefined}>{shown ?? labelOf(k)}</span>
             <span className="col-count">{n}</span>
           </label>
         ))}
@@ -146,7 +147,7 @@ export function PreviewTable({ table, server, onViewNote }: { table: T; server?:
     if (!server) return setMenu({ col, rect, data: localCounts(ok.rows.map((r) => (r as Cell[])[col]), ok.dtypes[col] ?? "") });
     setMenu({ col, rect, data: null });
     server.c.columnValues(server.datasetId, ok.name, col).then(
-      (r) => setMenu((m) => (m?.col === col ? { ...m, data: { rows: r.rows, distinct: r.distinct, truncated: r.truncated, items: r.values.map((x) => [keyOf(x.value), x.count] as [string, number]) } } : m)),
+      (r) => setMenu((m) => (m?.col === col ? { ...m, data: { rows: r.rows, distinct: r.distinct, truncated: r.truncated, items: r.values.map((x) => [keyOf(x.value), x.count, x.label != null && x.label !== x.value ? x.label : undefined] as [string, number, string?]) } } : m)),
       () => setMenu((m) => (m?.col === col ? { ...m, error: "统计失败" } : m)),
     );
   };

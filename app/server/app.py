@@ -161,7 +161,7 @@ class ViewBody(BaseModel):
     table: str
     sort_col: int | None = None
     sort_dir: Literal["asc", "desc"] = "asc"
-    filters: dict[str, list[str | None]] = Field(default_factory=dict)   # {列序号: 保留的值（与预览显示的文本一致，None = 空）}
+    filters: dict[str, list[str | None]] = Field(default_factory=dict)   # {列序号: 保留的值（/values 给的比较键 value，None = 空；U7-2）}
     rows: int = Field(PREVIEW_DEFAULT_ROWS, ge=1, le=PREVIEW_MAX_ROWS)
 
 
@@ -523,14 +523,33 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
 
     _keys_cache: dict = {}        # id(df) → {列序号: 比较键}；随 _view_cache 淘汰一起清
 
+    def cell_key(v):
+        """单元格的比较键（U7-2，#202）：缺失 → None；其余去方向控制符后，不超过 PREVIEW_CELL_MAX 字的用全文
+        （和预览显示的文本相同）；更长的用「截断显示文本 + 全文 sha256 前 16 位」，前 200 字相同的两个长文本不会被并成一个。"""
+        import pandas as pd
+        try:
+            if pd.isna(v):
+                return None
+        except (TypeError, ValueError):
+            pass
+        s = _BIDI_CONTROLS.sub("", str(v))
+        if len(s) <= PREVIEW_CELL_MAX:
+            return s
+        return s[:PREVIEW_CELL_MAX] + "…#" + hashlib.sha256(s.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+    def key_label(k):
+        """比较键 → 列菜单里显示的文本（长文本去掉哈希尾巴，和预览一致）。"""
+        if k is None or len(k) <= PREVIEW_CELL_MAX:
+            return k
+        return k[:PREVIEW_CELL_MAX + 1]
+
     def cell_keys(series, df=None, col: int | None = None) -> list:
-        """单元格的比较键：与预览里显示的文本一致（preview_cell），缺失值为 None。传 df+col 时按列缓存（大表逐格转文本较慢）。"""
+        """单元格的比较键（cell_key），缺失值为 None。传 df+col 时按列缓存（大表逐格转文本较慢）。"""
         if df is not None and col is not None:
             per = _keys_cache.get(id(df))
             if per is not None and col in per:
                 return per[col]
-        st = {"bidi_stripped": 0, "truncated_cells": 0}
-        keys = [preview_cell(v, st) for v in series.tolist()]
+        keys = [cell_key(v) for v in series.tolist()]
         if df is not None and col is not None:
             with _view_lock:
                 if any(v[1] is df for v in _view_cache.values()):
@@ -544,7 +563,8 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
 
     @app.get("/datasets/{dataset_id}/values", dependencies=[Depends(auth)])
     def column_values(dataset_id: str, table: str = Query(...), col: int = Query(..., ge=0), db=Depends(db_dep)):
-        """列菜单：这一列在全表里的不同值和次数（按次数降序，最多 VIEW_VALUES_MAX 个）。"""
+        """列菜单：这一列在全表里的不同值和次数（按次数降序，最多 VIEW_VALUES_MAX 个）。
+        value 是比较键（筛选时原样回传），label 是显示文本（长文本截断，U7-2）。"""
         _fn, df, _enc = load_one_table(get_or_404(db, Dataset, dataset_id), table)
         keys = cell_keys(column_index(df, col), df, col)
         counts: dict = {}
@@ -552,7 +572,7 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
             counts[k] = counts.get(k, 0) + 1
         items = sorted(counts.items(), key=lambda kv: -kv[1])
         return {"rows": len(keys), "distinct": len(items), "truncated": len(items) > VIEW_VALUES_MAX,
-                "values": [{"value": k, "count": n} for k, n in items[:VIEW_VALUES_MAX]]}
+                "values": [{"value": k, "label": key_label(k), "count": n} for k, n in items[:VIEW_VALUES_MAX]]}
 
     @app.post("/datasets/{dataset_id}/view", dependencies=[Depends(auth)])
     def table_view(dataset_id: str, body: ViewBody, db=Depends(db_dep)):

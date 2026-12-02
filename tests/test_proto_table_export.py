@@ -51,6 +51,29 @@ def test_view_filter_sort_numeric_nulls_last(tmp_path):
     assert d["matched_rows"] == 1 and d["rows"][0][0] == "上海"               # 按「空」筛选
 
 
+def test_long_cells_with_same_prefix_stay_distinct(tmp_path):
+    """U7-2（#202）反例：两个前 200 字相同的 300 字单元格，/values 是两项、显示文本相同；按其一筛选只回一行。"""
+    a, b = "长" * 250 + "甲" * 50, "长" * 250 + "乙" * 50
+    p = tmp_path / "long.csv"
+    p.write_text(f"文本,序\n{a},1\n{b},2\n短\u202e值,3\n,4\n", encoding="utf-8")
+    c = TestClient(create_app(str(tmp_path / "home"), TOKEN))
+    ds = upload(c, str(p))["id"]
+    d = c.get(f"/datasets/{ds}/values", params={"table": "df", "col": 0}, headers=H).json()
+    assert d["distinct"] == 4
+    longs = [v for v in d["values"] if v["value"] and v["value"].startswith("长")]
+    assert len(longs) == 2 and all(v["count"] == 1 for v in longs)
+    assert {v["label"] for v in longs} == {"长" * 200 + "…"}           # 显示仍按预览截断
+    assert len({v["value"] for v in longs}) == 2
+    # 短值、方向控制符、空值：键和显示文本与以前一致
+    assert {(v["value"], v["label"]) for v in d["values"] if v not in longs} == {("短值", "短值"), (None, None)}
+    for v in longs:
+        r = c.post(f"/datasets/{ds}/view", json={"table": "df", "filters": {"0": [v["value"]]}}, headers=H).json()
+        assert r["matched_rows"] == 1
+    got = {c.post(f"/datasets/{ds}/view", json={"table": "df", "filters": {"0": [v["value"]]}}, headers=H).json()["rows"][0][1]
+           for v in longs}
+    assert got == {"1", "2"}
+
+
 def test_view_rejects_bad_input(tmp_path):
     c, ds = setup(tmp_path)
     assert c.post(f"/datasets/{ds}/view", json={"table": "df", "filters": {"x": ["a"]}}, headers=H).status_code == 422

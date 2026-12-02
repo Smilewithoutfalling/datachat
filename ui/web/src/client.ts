@@ -102,7 +102,7 @@ export function client(api: Api) {
 
     // 原型：预览表全表排序 / 按值筛选（只读）。值与预览显示的文本一致，null = 空。
     columnValues: (id: string, table: string, col: number) =>
-      api.json<{ rows: number; distinct: number; truncated: boolean; values: { value: string | null; count: number }[] }>(
+      api.json<{ rows: number; distinct: number; truncated: boolean; values: { value: string | null; label?: string | null; count: number }[] }>(
         `/datasets/${encodeURIComponent(id)}/values?table=${encodeURIComponent(table)}&col=${col}`),
     tableView: (id: string, body: { table: string; sort_col: number | null; sort_dir: "asc" | "desc"; filters: Record<string, (string | null)[]>; rows: number }) =>
       api.json<PreviewTableOk & { matched_rows: number; row_numbers: number[] }>(`/datasets/${encodeURIComponent(id)}/view`, jsonBody("POST", body)),
