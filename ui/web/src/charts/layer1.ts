@@ -32,8 +32,9 @@ export type Edit = {
   other: boolean;
   colorBy: "series" | "data"; // V2b B2：按类目着色（只对单系列柱图生效）
   title: string | null; // V2b B3：用户标题（已过 sanitizeTitle）；null = 用后端标题
+  label: boolean | null; // U7-8：这张图自己的数值标签覆盖；null = 跟图型开关 / 设计默认。走开关路径，applyLayer1To 不读
 };
-export const EMPTY_EDIT: Edit = { yMin: null, yMax: null, colors: {}, font: "m", other: false, colorBy: "series", title: null };
+export const EMPTY_EDIT: Edit = { yMin: null, yMax: null, colors: {}, font: "m", other: false, colorBy: "series", title: null, label: null };
 /** 一张图自己设过的字段（V2b B4）：没出现的字段跟图型默认走。 */
 export type EditPatch = Partial<Edit>;
 /** 「应用到所有{图型}」带走的字段；yMin / yMax 跟数据量级绑定、title 是每张图自己的，不迁移。 */
@@ -79,6 +80,7 @@ export function parseEdit(raw: unknown): EditPatch {
   if (r.font === "s" || r.font === "m" || r.font === "l") out.font = r.font;
   if (typeof r.other === "boolean") out.other = r.other;
   if (r.colorBy === "series" || r.colorBy === "data") out.colorBy = r.colorBy;
+  if (typeof r.label === "boolean") out.label = r.label; // U7-8：只收布尔
   if (r.title === null || isCleanTitle(r.title)) out.title = r.title as string | null;
   if (r.colors !== null && typeof r.colors === "object" && !Array.isArray(r.colors)) {
     const colors: Record<number, number> = {};
