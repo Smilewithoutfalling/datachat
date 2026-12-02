@@ -212,10 +212,10 @@ export function EChart({ spec, editKey }: { spec: ChartSpec; editKey?: string })
   }, [zoomOn]);
 
   // 只改动的那一个开关落到存储态，label 没碰过就保持 undefined（否则改个排序就把设计默认冻成显式值）
-  // U7-8：标记卡里切数值标签仍按图型存，同时清掉这张图自己的覆盖（卡和工具栏对这张图显示一致）
+  // U7-9：标记卡里的数值标签只管这张图，写这张图的覆盖（edit.label），不写图型开关
   const set = <K extends SwitchName>(s: K, v: Switches[K]) => {
-    if (s === "label" && own.label !== undefined) writeOwn(Object.fromEntries(Object.entries(own).filter(([k]) => k !== "label")) as EditPatch);
-    setPrefs(prefKind, { ...prefs, [s]: v });
+    if (s === "label") changeEdit({ label: v as boolean });
+    else setPrefs(prefKind, { ...prefs, [s]: v });
   };
   // 重置 = 这张图自己的层 1 改动清空（回到图型默认）+ 这个图型的开关回到设计默认；不动图型默认（V2b B4）
   const resetAll = () => { writeOwn({}); clearPrefs(prefKind); };
@@ -298,12 +298,6 @@ export function EChart({ spec, editKey }: { spec: ChartSpec; editKey?: string })
               <select aria-label={SWITCH_LABEL.sort} value={sw.sort} onChange={(e) => set("sort", e.target.value as Switches["sort"])}>
                 {SWITCH_VALUES.sort.map((x) => <option key={x} value={x}>{SORT_LABEL[x]}</option>)}
               </select>
-            </label>
-          )}
-          {compat("label", shape).ok && (
-            <label className="chart-label-toggle">
-              <input type="checkbox" data-testid="label-toggle" checked={sw.label} onChange={(e) => changeEdit({ label: e.target.checked })} />
-              数值标签
             </label>
           )}
           <ThemePicker />

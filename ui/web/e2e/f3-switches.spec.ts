@@ -101,17 +101,20 @@ test("开关：逐个打开像素有变化、不发新的分析请求；不兼�
   expect(posts).toHaveLength(1);
   await expect(chart).toHaveAttribute("data-instance", instance!);
 
-  // 偏好按图型存：刷新后保持；同一会话再出一张柱图，直接继承
-  await card.getByRole("switch", { name: "数值标签" }).check();
+  // 偏好按图型存：刷新后保持；同一会话再出一张柱图，直接继承。
+  // U7-9（判定表改动，issue #199）：数值标签改为只管这一张图，继承改用「圆角」验；第一张关掉的数值标签不传给新图
+  await (await group(ctl, "形状")).getByRole("switch", { name: "圆角" }).check();
   await page.reload();
   await page.getByRole("navigation", { name: "会话" }).getByRole("button", { name: /开关柱图/ }).first().click();
   const sv2 = page.getByTestId("session-view");
-  await expect((await group(sv2.getByTestId("chart-controls").first(), "标签")).getByRole("switch", { name: "数值标签" })).toBeChecked();
+  await expect((await group(sv2.getByTestId("chart-controls").first(), "形状")).getByRole("switch", { name: "圆角" })).toBeChecked();
   await page.keyboard.press("Escape");
   await askAgain(page, "再来一张", 2);
   await expect(sv2.getByTestId("chart-controls")).toHaveCount(2);
+  await expect((await group(sv2.getByTestId("chart-controls").nth(1), "形状")).getByRole("switch", { name: "圆角" })).toBeChecked();
   await expect((await group(sv2.getByTestId("chart-controls").nth(1), "标签")).getByRole("switch", { name: "数值标签" })).toBeChecked();
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("datachat.chartUi:bar")))!).label).toBe(true);
+  const stored = JSON.parse((await page.evaluate(() => localStorage.getItem("datachat.chartUi:bar")))!);
+  expect([stored.radius, stored.label]).toEqual([true, undefined]);
   expect(bad).toEqual([]);
 });
 

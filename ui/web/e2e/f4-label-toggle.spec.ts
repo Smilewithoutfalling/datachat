@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { E2E_TOKEN } from "../playwright.config";
 
-// U7-8（phase5「U7-8：数值标签每张图可单独开关」，issue #196）：工具栏「数值标签」勾选只管这一张图。
-// 同一会话两张柱图：第一张取消勾选，第二张不变；刷新后保持；会话导出跟着变；标记卡里切换后工具栏跟着变、覆盖清掉。
+// U7-8 / U7-9（phase5，issue #196 / #199）：数值标签只管这一张图，开关在标记卡里（U7-9 起工具栏没有勾选）。
+// 同一会话两张柱图：在第一张的标记卡里关掉，第二张不变、图型开关不写；刷新后保持；会话导出跟着变；再打开回到改之前。
 const auth = { Authorization: `Bearer ${E2E_TOKEN}` };
 const CSV = "类目,值\n" + Array.from({ length: 6 }, (_, i) => `k${i},${(i * 37) % 101 + 5}`).join("\n") + "\n";
 
@@ -38,7 +38,19 @@ async function snap(chart: Locator): Promise<string> {
   return prev;
 }
 
-test("数值标签：工具栏勾选只管这一张图，刷新保持，会话导出跟着走；标记卡切换后工具栏同步", async ({ page }) => {
+async function labelSwitch(page: Page, n: number): Promise<Locator> {
+  const ctl = page.getByTestId("session-view").getByTestId("chart-controls").nth(n);
+  await ctl.getByRole("button", { name: "标记" }).click();
+  const card = ctl.getByTestId("marks-card");
+  const g = card.getByRole("button", { name: /^标签/ });
+  if ((await g.getAttribute("aria-pressed")) !== "true") await g.click();
+  return card.getByRole("switch", { name: "数值标签" });
+}
+async function closeCard(page: Page, n: number) {
+  await page.getByTestId("session-view").getByTestId("chart-controls").nth(n).getByTestId("marks-card").getByRole("button", { name: "完成" }).click();
+}
+
+test("数值标签：标记卡开关只管这一张图，刷新保持，会话导出跟着走；工具栏没有勾选", async ({ page }) => {
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto(`/#token=${E2E_TOKEN}`);
@@ -52,19 +64,23 @@ test("数值标签：工具栏勾选只管这一张图，刷新保持，会话�
   await ask(page, "数值标签 U7-8 二", 2);
   const sv = page.getByTestId("session-view");
   const charts = sv.getByTestId("echart");
-  const toggles = sv.getByTestId("label-toggle");
-  await expect(toggles).toHaveCount(2);
-  await expect(toggles.nth(0)).toBeChecked(); // 柱图设计默认开（P2-18）
-  await expect(toggles.nth(1)).toBeChecked();
+  await expect(charts).toHaveCount(2);
+  await expect(sv.getByTestId("label-toggle")).toHaveCount(0); // U7-9：工具栏没有
+  await expect(sv.getByTestId("chart-controls").first().getByRole("checkbox")).toHaveCount(0);
 
   const [before1, before2] = await exportedImgs(page);
   const s1 = await snap(charts.nth(0));
   const s2 = await snap(charts.nth(1));
-  await toggles.nth(0).uncheck();
+  const sw1 = await labelSwitch(page, 0);
+  await expect(sw1).toBeChecked(); // 柱图设计默认开（P2-18）
+  await sw1.uncheck();
+  await closeCard(page, 0);
   expect(await snap(charts.nth(0))).not.toBe(s1);
   expect(await snap(charts.nth(1))).toBe(s2);
-  await expect(toggles.nth(1)).toBeChecked();
   expect(await page.evaluate(() => localStorage.getItem("datachat.chartUi:bar"))).toBeNull(); // 图型开关没动
+  const sw2 = await labelSwitch(page, 1);
+  await expect(sw2).toBeChecked();
+  await closeCard(page, 1);
 
   const [after1, after2] = await exportedImgs(page);
   expect(after1).not.toBe(before1);
@@ -72,22 +88,16 @@ test("数值标签：工具栏勾选只管这一张图，刷新保持，会话�
 
   await page.reload();
   await page.getByRole("navigation", { name: "会话" }).getByRole("button", { name: /数值标签 U7-8/ }).first().click();
-  await expect(toggles).toHaveCount(2);
-  await expect(toggles.nth(0)).not.toBeChecked();
-  await expect(toggles.nth(1)).toBeChecked();
-
-  // 标记卡里切数值标签：仍按图型存，同时清掉这张图的覆盖 → 工具栏跟着变，导出回到改之前
-  const ctl = sv.getByTestId("chart-controls").first();
-  await ctl.getByRole("button", { name: "标记" }).click();
-  const card = ctl.getByTestId("marks-card");
-  const g = card.getByRole("button", { name: /^标签/ });
-  if ((await g.getAttribute("aria-pressed")) !== "true") await g.click();
-  const sw = card.getByRole("switch", { name: "数值标签" });
-  await expect(sw).not.toBeChecked();
-  await sw.check();
-  await expect(toggles.nth(0)).toBeChecked();
-  await card.getByRole("button", { name: "完成" }).click();
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("datachat.chartUi:bar")))!).label).toBe(true);
-  const [back1] = await exportedImgs(page);
+  await expect(charts).toHaveCount(2);
+  const r1 = await labelSwitch(page, 0);
+  await expect(r1).not.toBeChecked();
+  await r1.check(); // 再打开：回到改之前
+  await closeCard(page, 0);
+  const r2 = await labelSwitch(page, 1);
+  await expect(r2).toBeChecked();
+  await closeCard(page, 1);
+  expect(await page.evaluate(() => localStorage.getItem("datachat.chartUi:bar"))).toBeNull();
+  const [back1, back2] = await exportedImgs(page);
   expect(back1).toBe(before1);
+  expect(back2).toBe(before2);
 });
