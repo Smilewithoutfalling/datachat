@@ -18,6 +18,7 @@ test("设置超时 → 上传 → 预览按文本渲染 → 建会话改名 → 
   await expect(page.getByTestId("settings-view")).toBeVisible();
   await expect(page.getByTestId("key-status")).toHaveText("未设置");
   await page.getByLabel("单次请求超时（秒）").fill("90");
+  await page.getByLabel("单次代码执行超时（秒）").fill("45");   // N8（#210）
   await page.getByRole("button", { name: "保存设置" }).click();
   await expect(page.getByText("设置已保存。")).toBeVisible();
 
@@ -52,6 +53,7 @@ test("设置超时 → 上传 → 预览按文本渲染 → 建会话改名 → 
   await expect(page.getByTestId("session-view").getByLabel("会话标题")).toHaveValue("看看水果");
   await page.getByRole("button", { name: /^设置/ }).click();
   await expect(page.getByLabel("单次请求超时（秒）")).toHaveValue("90");
+  await expect(page.getByLabel("单次代码执行超时（秒）")).toHaveValue("45");
 
   violations.push(...(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)));
   expect(violations).toEqual([]);

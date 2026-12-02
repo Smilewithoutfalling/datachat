@@ -193,3 +193,38 @@ def test_access_log_redacts_token():
     RedactToken().filter(rec)
     msg = rec.getMessage()
     assert TOKEN not in msg and "?token=***&x=1" in msg
+
+
+def test_exec_timeout_setting_reaches_analysis(home, sample_path, monkeypatch):
+    """N8（#210）：设置页的代码执行超时存进 settings，发消息时传给 analyze_stream；没设不传；越界 422；坏值回默认。"""
+    import app.core as core
+    real, seen = core.analyze_stream, []
+
+    def spy(*a, **kw):
+        seen.append(kw.get("exec_timeout"))
+        return real(*a, **kw)
+    monkeypatch.setattr(core, "analyze_stream", spy)
+    c = client(home, lambda: wf_model(["result = 1"]))
+    assert c.get("/settings", headers=H).json()["exec_timeout"] == 20
+    assert c.get("/settings", headers=H).json()["exec_timeout_source"] == "default"
+    ds = upload(c, sample_path)
+    s = c.post("/sessions", json={"dataset_id": ds["id"]}, headers=H).json()
+    sse(c.post(f"/sessions/{s['id']}/messages", json={"content": "q1"}, headers=H).text)
+    assert seen == [None]                                              # 没设：不传，用 service 默认 20
+
+    for bad in (9, 121):
+        assert c.put("/settings", json={"exec_timeout": bad}, headers=H).status_code == 422
+    r = c.put("/settings", json={"exec_timeout": 30}, headers=H).json()
+    assert r["exec_timeout"] == 30 and r["exec_timeout_source"] == "settings"
+    sse(c.post(f"/sessions/{s['id']}/messages", json={"content": "q2"}, headers=H).text)
+    assert seen == [None, 30]
+
+    from app.server.db import Setting, make_sessionmaker
+    S = make_sessionmaker(os.path.join(home, "datachat.db"))
+    with S() as db:                                                    # 手改库成坏值 → 不生效
+        db.get(Setting, "exec_timeout").value = "abc"
+        db.commit()
+    g = c.get("/settings", headers=H).json()
+    assert g["exec_timeout"] == 20 and g["exec_timeout_source"] == "default"
+    sse(c.post(f"/sessions/{s['id']}/messages", json={"content": "q3"}, headers=H).text)
+    assert seen == [None, 30, None]

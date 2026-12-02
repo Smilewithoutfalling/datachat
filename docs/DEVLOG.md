@@ -12150,10 +12150,20 @@ S 11-25 授权小问题自定，按此口径执行。
 - 改法（`views/genie.css`、`PreviewTable.tsx`）：「列操作」按钮绝对定位、不占列宽，表头悬停、键盘聚焦、菜单打开（新增 `aria-expanded`）时显示，带表头底色；`hover: none` 设备常显。列名去掉 `min-width: 40px`。已排序/筛选仍由列名旁的 ↑↓⏷ 标记表示。
 - 测试：新增 e2e `preview-width-f0.spec.ts`（nokey）两条：1024 视口不出横向滚动；1280 视口 scrollWidth ≤ 860、按钮默认透明、悬停和聚焦时可见、回车打开列菜单。回退红：genie.css 换回 master 版后两条都红。
 
-## [252] 2026-12-02 U7-3：全表排序 / 筛选后可以翻页（#208）· commit <待提交>
+## [252] 2026-12-02 U7-3：全表排序 / 筛选后可以翻页（#208）· commit 7938202（PR #209）
 
 - 回填：[251] = 544dfe7（PR #207），CI tests 46848023337、desktop 46848023363、sidecar 46848023322 均 success。
 - 来源：BACKLOG U7-3。S 2026-12-02 16:18 北京授权直接做；方案在 issue #208 正文，没单独开方案 PR。
 - 后端：`ViewBody.offset`（≥0），`/view` 从排序筛选后的第 offset 行起取 rows 行，响应加 `offset`；`row_numbers` 仍是原表行号。
 - 前端：符合行数 > 50 时表下出「上一页 / 第 x / y 页 / 下一页」（`data-testid=table-pager`）；改排序或筛选回第 1 页；状态行第 1 页写「显示前 50 行」，之后「显示第 51–100 行」。未排序筛选的预览不变。
 - 测试：pytest `test_view_offset_pages_through_matched_rows`（120 行三页不重不漏、原表行号、越界空页、负 offset 422）；e2e `preview-paging-f0.spec.ts`（130 行降序翻到第 2、3 页、末页「下一页」禁用、改筛选回第 1 页）。回退红：后端忽略 offset 后两者都红。
+
+## [253] 2026-12-02 N8：代码执行超时在设置页可调（#210）· commit <待提交>
+
+- 回填：[252] = 7938202（PR #209），CI tests 46851038700、desktop 46851038738、sidecar 46851038590 均 success。
+- 来源：BACKLOG N8（内网 Windows 卡顿时 emp_007–010 报「代码执行超过 20 秒」，单独复跑全对）。S 2026-12-02 21:05 北京「继续」，按建议直接做；方案在 issue #210 正文。
+- 后端：settings 键 `exec_timeout`（10–120 整数秒）；`GET /settings` 加 `exec_timeout`（生效值，默认 20）与 `exec_timeout_source`（settings / default）；发消息时有合法设置才传 `analyze_stream(exec_timeout=…)`，测试注入的 `analyze_kwargs` 优先；库里坏值不生效。
+- 前端：设置页「请求」一节加「单次代码执行超时（秒）」，与请求超时同一个「保存设置」；前端拦 10–120 以外和非整数。
+- **评测尺子不动**：评测 runner 走自己的 `exec_timeout` 参数，不读产品设置。
+- 测试：pytest `test_exec_timeout_setting_reaches_analysis`（没设不传、设 30 传 30、9/121 → 422、坏值回默认）；vitest 新增「设置：代码执行超时越界或非整数前端拦下」，旧用例「超时越界前端拦下」请求体期望改为 `{timeout: 120, exec_timeout: 20}`（同一表单多了一项，行为变了）；e2e f1 填 45、刷新后仍 45。回退红：post_message 不传设置后 pytest 红。
+- 顺带（文档）：BACKLOG P14 补状态——「输出的不是代码」已由 [188]（d508e14）做完；剩「计划过长时追加提示」要改提示词、需内网回归，未做。

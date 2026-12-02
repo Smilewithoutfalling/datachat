@@ -70,6 +70,9 @@ export type Settings = {
   // 阶段 6.6：会话记忆（实验）。mode 是实际生效值；env 非空 = 被环境变量 DATACHAT_MEMORY 覆盖。
   // 批 4a：rewrite 是改写开关的实际生效值；批 4b：rewrite_setting 是设置页存的值，rewrite_env 非空 = 被 DATACHAT_REWRITE 覆盖
   memory?: { mode: MemoryMode; setting: MemoryMode; env: MemoryMode | null; rewrite?: boolean; rewrite_setting?: boolean; rewrite_env?: boolean | null };
+  // N8（#210）：单次代码执行超时（秒），生效值和来源；旧后端没有
+  exec_timeout?: number;
+  exec_timeout_source?: "settings" | "default";
   memory_mode?: MemoryMode; // 只写（PUT /settings）
   memory_rewrite?: boolean; // 只写（PUT /settings）
 };

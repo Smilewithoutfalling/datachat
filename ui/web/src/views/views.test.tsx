@@ -175,8 +175,25 @@ test("设置：超时越界前端拦下，不发请求；合法值以数字发�
   expect(be.calls.some((x) => x.method === "PUT" && x.path === "/settings")).toBe(false);
   fireEvent.change(t, { target: { value: "120" } });
   await act(async () => fireEvent.click(within(view).getByRole("button", { name: "保存设置" })));
-  expect(be.calls.find((x) => x.method === "PUT" && x.path === "/settings")?.body).toEqual({ timeout: 120 });
+  // N8（#210）期望变了：同一表单多了「单次代码执行超时」，旧后端没给值时按默认 20 一起发
+  expect(be.calls.find((x) => x.method === "PUT" && x.path === "/settings")?.body).toEqual({ timeout: 120, exec_timeout: 20 });
   expect(screen.getByRole("status").textContent).toBe("设置已保存。");
+});
+
+test("设置：代码执行超时越界或非整数前端拦下（N8，#210）", async () => {
+  const be = setup();
+  fireEvent.click(await screen.findByRole("button", { name: "设置" }));
+  const view = await screen.findByTestId("settings-view");
+  const x = within(view).getByLabelText("单次代码执行超时（秒）");
+  for (const bad of ["9", "121", "30.5"]) {
+    fireEvent.change(x, { target: { value: bad } });
+    await act(async () => fireEvent.click(within(view).getByRole("button", { name: "保存设置" })));
+    expect(within(view).getByRole("alert").textContent).toContain("10–120");
+  }
+  expect(be.calls.some((c) => c.method === "PUT" && c.path === "/settings")).toBe(false);
+  fireEvent.change(x, { target: { value: "45" } });
+  await act(async () => fireEvent.click(within(view).getByRole("button", { name: "保存设置" })));
+  expect((be.calls.find((c) => c.method === "PUT" && c.path === "/settings")?.body as { exec_timeout: number }).exec_timeout).toBe(45);
 });
 
 // 阶段 6 收尾（S 10-27）：桌面端不读 .env，用户看不出生效的是默认 api.deepseek.com；每项标来源。旧后端没 sources 时不显示。

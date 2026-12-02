@@ -24,6 +24,7 @@ export function SettingsView({ c, onKeyChange, onBack }: { c: Client; onKeyChang
   const [items, setItems] = useState<Connection[] | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [timeout, setTimeoutText] = useState("");
+  const [execTimeout, setExecTimeout] = useState("20");   // N8（#210）
   const [memory, setMemory] = useState<MemoryMode>("state");   // 兜底跟后端默认档一致（C-021）
   const [rewrite, setRewrite] = useState(false); // 批 4b：改写开关（设置页存的值，不是生效值）
   const [edit, setEdit] = useState<Edit>(null);
@@ -51,6 +52,7 @@ export function SettingsView({ c, onKeyChange, onBack }: { c: Client; onKeyChang
         const act = applyList(l.items);
         setSettings(s);
         setTimeoutText(String(s.timeout));
+        setExecTimeout(String(s.exec_timeout ?? 20));
         setMemory(s.memory?.setting ?? "state");
         setRewrite(s.memory?.rewrite_setting ?? s.memory?.rewrite ?? false);
         // D2：没有任何能用的连接（只有环境变量且没 Key）→ 直接新建第一个连接
@@ -69,7 +71,15 @@ export function SettingsView({ c, onKeyChange, onBack }: { c: Client; onKeyChang
       setError("超时需在 5–600 秒之间");
       return;
     }
-    c.saveSettings({ timeout: t }).then((s) => (setSettings(s), setTimeoutText(String(s.timeout)), done("设置已保存。")), fail);
+    const x = Number(execTimeout);
+    if (!Number.isInteger(x) || x < 10 || x > 120) {
+      setError("代码执行超时需为 10–120 之间的整数秒");
+      return;
+    }
+    c.saveSettings({ timeout: t, exec_timeout: x }).then(
+      (s) => (setSettings(s), setTimeoutText(String(s.timeout)), setExecTimeout(String(s.exec_timeout ?? x)), done("设置已保存。")),
+      fail,
+    );
   };
 
   const saveMemory = (e: FormEvent) => {
@@ -158,6 +168,14 @@ export function SettingsView({ c, onKeyChange, onBack }: { c: Client; onKeyChang
                 <input aria-label="单次请求超时（秒）" className="short" type="number" inputMode="numeric" value={timeout}
                   onChange={(e) => setTimeoutText(e.target.value)} />
                 <span className="hint">5–600 秒，对所有连接生效</span>
+              </span>
+            </label>
+            <label className="inline">
+              单次代码执行超时（秒）
+              <span className="ctl">
+                <input aria-label="单次代码执行超时（秒）" className="short" type="number" inputMode="numeric" value={execTimeout}
+                  onChange={(e) => setExecTimeout(e.target.value)} />
+                <span className="hint">10–120 秒，默认 20；电脑较慢、常见「代码执行超时」时可调大</span>
               </span>
             </label>
             {settings.sources ? (

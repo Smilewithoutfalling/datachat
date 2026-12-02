@@ -30,7 +30,7 @@
     PUT    /messages/{id}/feedback       {"rating": "up"|"down"|null, "note"?}（只限已结束的助手消息）
     GET    /  、/assets/*                前端（ui/web 构建产物）。不要 token——页面本身不含机密，token 由
                                          URL fragment 交给前端；index.html 带 CSP（阶段 5 F0）
-    GET    /settings  PUT /settings      非机密设置：model、base_url、timeout（单次请求超时，秒）；
+    GET    /settings  PUT /settings      非机密设置：model、base_url、timeout（单次请求超时，秒）、exec_timeout（单次代码执行超时，秒，N8）；
                                          sources 给出每项当前生效值的来源 settings | env | default（阶段 6 收尾）
     PUT    /desktop/update  GET /desktop/update  桌面壳查到的新版本 {"version","notes"}；GET 返回 {"available": … | null}（#149）
     POST   /exports/png?filename=        桌面模式（--desktop）：请求体是 PNG 字节，写进「下载」文件夹，返回 {"path"}；
@@ -96,6 +96,10 @@ UPLOAD_SUFFIXES = (".csv", ".xlsx")
 MAX_FILES = 50
 SETTING_KEYS = ("model", "base_url", "timeout")
 TIMEOUT_RANGE = (5.0, 600.0)
+# N8（#210）：单次代码执行超时（秒），设置页可调；默认 20 与 service.analyze 的默认值一致。评测走自己的参数，不读这里
+EXEC_TIMEOUT_KEY = "exec_timeout"
+EXEC_TIMEOUT_DEFAULT = 20
+EXEC_TIMEOUT_RANGE = (10, 120)
 PREVIEW_MAX_ROWS = 100
 PREVIEW_DEFAULT_ROWS = 20    # 上传后随响应带回的预览行数
 PREVIEW_CELL_MAX = 200       # 单元格超长截断（按文本渲染，T9）
@@ -185,6 +189,7 @@ class SettingsIn(BaseModel):
     model: Optional[str] = Field(None, max_length=200)
     base_url: Optional[str] = Field(None, max_length=500)
     timeout: Optional[float] = Field(None, ge=TIMEOUT_RANGE[0], le=TIMEOUT_RANGE[1])
+    exec_timeout: Optional[int] = Field(None, ge=EXEC_TIMEOUT_RANGE[0], le=EXEC_TIMEOUT_RANGE[1])   # N8：代码执行超时（秒）
     memory_mode: Optional[Literal["off", "state", "full"]] = None    # 阶段 6.6：会话记忆（实验）；批 4a 起 full 是独立一档，2026-11-16 起默认档 state（C-021）
     memory_rewrite: Optional[bool] = None    # 批 4a M7：追问前先改写指代 / 相对时间（多一次模型调用），默认关
 
@@ -425,6 +430,15 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
         """生效连接的配置（阶段 6.5）；没有任何连接时是环境变量 DEEPSEEK_* + 旧 settings 覆盖（同阶段 6.5 之前）。"""
         with Session() as db:
             return conns.active_config(db)[0]
+
+    def exec_timeout_setting(db) -> int | None:
+        """N8（#210）：设置页存的代码执行超时；没存或坏值（手改库、旧版本）→ None，用 service 默认值。"""
+        row = db.get(Setting, EXEC_TIMEOUT_KEY)
+        try:
+            v = int(row.value) if row and row.value else None
+        except ValueError:
+            return None
+        return v if v is not None and EXEC_TIMEOUT_RANGE[0] <= v <= EXEC_TIMEOUT_RANGE[1] else None
 
     def llm_config_meta():
         with Session() as db:
@@ -1222,6 +1236,9 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
         kwargs = dict(agent=agent, trace_id=msg_id, log=False, memory_mode=mem_setting, rewrite=rw_setting,
                       prev_clarify=prev_clarify,
                       **(analyze_kwargs or {}))
+        et = exec_timeout_setting(db)
+        if et is not None and "exec_timeout" not in kwargs:    # N8：测试注入的 analyze_kwargs 优先
+            kwargs["exec_timeout"] = et
         cfg, meta = llm_config_meta()     # 阶段 6.5：每条分析消息记下当时的连接名和模型（result.meta）
         if chat_model_factory is not None:
             kwargs["chat_model"] = chat_model_factory()
@@ -1357,12 +1374,15 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
                   # 批 4b：设置页要分开显示「这里存的值」和「被环境变量覆盖」（同 setting / env 的分法）
                   "rewrite_setting": bool(normalize_flag(st.get(REWRITE_SETTING_KEY))),
                   "rewrite_env": rewrite_env_override()}
+        et = exec_timeout_setting(db)
+        execs = {"exec_timeout": et if et is not None else EXEC_TIMEOUT_DEFAULT,
+                 "exec_timeout_source": "settings" if et is not None else "default"}     # N8（#210）
         if who["id"] != conns.ENV_ID:
             sources["model"] = sources["base_url"] = "connection"
             return {"model": cfg.model, "base_url": cfg.base_url, "timeout": cfg.timeout, "sources": sources,
-                    "connection": who, "memory": memory}
+                    "connection": who, "memory": memory, **execs}
         return {"model": st.get("model") or cfg.model, "base_url": st.get("base_url") or cfg.base_url,
-                "timeout": cfg.timeout, "sources": sources, "connection": who, "memory": memory}
+                "timeout": cfg.timeout, "sources": sources, "connection": who, "memory": memory, **execs}
 
     @app.put("/settings", dependencies=[Depends(auth)])
     def put_settings(body: SettingsIn, db=Depends(db_dep)):
