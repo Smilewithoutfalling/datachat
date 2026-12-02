@@ -69,10 +69,18 @@ describe("Flint 字段编辑：注入（审查 H1）", async () => {
       scan(x, `${path}.${k}`, bad);
     }
   };
-  for (const { id } of FLINT_TYPES) for (const labels of [false, true]) {
-    it(`${id}${labels ? " + 数值标签" : ""}：无函数、无 formatter / rich / graphic，tooltip 是 richText`, () => {
+  const { DEFAULT_STORED } = await import("./switches");
+  // U7-6：标记全开（可接的开关全开 + 层 1 全填，标题也放载荷）再扫一遍
+  const ALL = {
+    sw: { ...DEFAULT_STORED, label: true, smooth: true, gradient: true, radius: true, marks: true, zoom: true, sort: "desc" as const, stack: true, legend: "top" as const },
+    edit: { yMin: 0, yMax: 100, colors: { 0: 3, 1: 5 }, font: "l" as const, other: true, colorBy: "data" as const, title: P[2] },
+  };
+  const VARIANTS = [{ name: "", marks: { sw: { ...DEFAULT_STORED, label: false }, edit: {} } }, { name: " + 数值标签", marks: { sw: { ...DEFAULT_STORED, label: true }, edit: {} } },
+    { name: " + 标记全开和标题", marks: ALL }];
+  for (const { id } of FLINT_TYPES) for (const { name, marks } of VARIANTS) {
+    it(`${id}${name}：无函数、无 formatter / rich / graphic，tooltip 是 richText`, () => {
       const { option } = buildOption(t, id, id === "Scatter Plot" ? { x: num, y: num, color: cat } : { x: cat, y: num, color: "渠道" },
-        { width: 600, height: 300 }, "sum", "classic", labels);
+        { width: 600, height: 300 }, "sum", "classic", marks);
       const bad: string[] = [];
       scan(option, "option", bad);
       expect(bad).toEqual([]);
@@ -83,4 +91,65 @@ describe("Flint 字段编辑：注入（审查 H1）", async () => {
       expect(JSON.stringify(option)).toContain(JSON.stringify(P[0]).slice(1, -1));
     });
   }
+});
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- 断言里按路径读 option，类型无意义
+type Any = any;
+describe("Flint 字段编辑：标记卡（U7-6）", async () => {
+  const { buildOption, EMPTY_MARKS, FLINT_FONT_KEYS } = await import("./FlintEditor");
+  const { DEFAULT_STORED } = await import("./switches");
+  const { THEMES } = await import("./themes");
+  const t = { rows, fields: [{ name: "城市", type: "Category" as const }, { name: "渠道", type: "Category" as const }, { name: "销量", type: "Quantity" as const }], source: "table" as const };
+  const size = { width: 600, height: 300 };
+  const one = { x: "城市", y: "销量" }, multi = { x: "城市", y: "销量", color: "渠道" };
+  const build = (type: string, enc: object, sw: object = {}, edit: object = {}) =>
+    buildOption(t, type, enc, size, "sum", "classic", { sw: { ...DEFAULT_STORED, label: false, ...sw }, edit }).option as Record<string, Any>;
+  const get = (o: Record<string, Any>, path: string) => path.split(".").reduce((v, k) => v?.[k], o);
+
+  it("改标题后 title.text 是清洗后的标题，整份 option 无 formatter", () => {
+    const o = build("Bar Chart", one, {}, { title: "各城市销量" });
+    expect(o.title.text).toBe("各城市销量");
+    expect(JSON.stringify(o)).not.toContain("formatter");
+  });
+  it("字号改成大：textStyle 和 Flint 写死的轴标签、轴名、图例字号都是 16", () => {
+    const o = build("Bar Chart", multi, {}, { font: "l" });
+    expect(o.textStyle.fontSize).toBe(16);
+    for (const k of FLINT_FONT_KEYS) expect(get(o, k)).toBe(16);
+    const m = build("Bar Chart", multi);
+    for (const k of FLINT_FONT_KEYS) expect(get(m, k)).not.toBe(16); // 中 = 不动 Flint 的值（图例在柱图里本来没有 textStyle）
+  });
+  it("y 轴范围、系列色", () => {
+    const o = build("Grouped Bar Chart", multi, {}, { yMin: 0, yMax: 80, colors: { 1: 4 } });
+    expect([o.yAxis.min, o.yAxis.max]).toEqual([0, 80]);
+    expect(o.series[1].itemStyle.color).toBe(THEMES.classic.theme.color[4]);
+  });
+  it("渐变、圆角、平均线和极值、缩放、平滑、排序", () => {
+    const b = build("Bar Chart", one, { gradient: true, radius: true, marks: true, zoom: true, sort: "desc" });
+    expect(b.series[0].itemStyle.color.type).toBe("linear");
+    expect(b.series[0].itemStyle.borderRadius).toEqual([4, 4, 0, 0]);
+    expect(b.series[0].markLine.data).toEqual([{ type: "average" }]);
+    expect(Array.isArray(b.dataZoom)).toBe(true);
+    expect(b.series[0].data).toEqual([...b.series[0].data].sort((x: number, y: number) => y - x));
+    expect(build("Line Chart", one, { smooth: true }).series[0].smooth).toBe(true);
+  });
+  it("堆叠和图例位置不生效（置灰）", () => {
+    const base = build("Grouped Bar Chart", multi);
+    expect(build("Grouped Bar Chart", multi, { stack: true, legend: "top" })).toEqual(base);
+  });
+  it("堆叠时圆角只画最上一段", () => {
+    const o = build("Stacked Bar Chart", multi, { radius: true });
+    expect(o.series[0].itemStyle?.borderRadius).toBeUndefined();
+    expect(o.series[1].itemStyle.borderRadius).toEqual([4, 4, 0, 0]);
+  });
+  it("柱状图 + 颜色字段（Flint 自带堆叠）开数值标签：标签在柱内", () => {
+    const o = build("Bar Chart", multi, { label: true });
+    expect(o.series[0].stack).toBe("total");
+    expect(o.series.map((s: Any) => s.label.position)).toEqual(["inside", "inside"]);
+    expect(build("Grouped Bar Chart", multi, { label: true }).series[0].label.position).toBe("top");
+  });
+  it("数值标签按图型的设计默认：柱图默认开，饼图默认关", () => {
+    const bar = buildOption(t, "Bar Chart", one, size, "sum", "classic", EMPTY_MARKS);
+    expect(bar.sw.label).toBe(true);
+    expect(buildOption(t, "Pie Chart", { color: "城市", y: "销量" }, size, "sum", "classic", EMPTY_MARKS).sw.label).toBe(false);
+  });
 });

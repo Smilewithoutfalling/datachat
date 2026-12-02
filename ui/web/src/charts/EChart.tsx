@@ -34,13 +34,14 @@ import { registerCharts } from "./register";
 import {
   asKind, asXKind, asZoom, canChangeKind, viewFromRendered, compat, EMPTY_VIEW, hiddenFromSelected, KINDS, KIND_LABEL, type Kind, type Shape,
   SWITCHES, SWITCH_LABEL, SWITCH_VALUES, type SwitchName, type Switches, type View,
-  categoryCount, DEFAULT_STORED, designLabel, resolveSwitches,
+  categoryCount, DEFAULT_STORED, designLabel, resolveSwitches, SORT_LABEL,
 } from "./switches";
 import { getChartTheme, subscribeChartTheme, THEMES } from "./themes";
 import {
-  applyToKind, clearKindEdit, colorByAvailable, type EditPatch, getEdit, getKindEdit, resolveEdit, setEdit, subscribeEdits,
+  applyToKind, clearKindEdit, type EditPatch, getEdit, getKindEdit, resolveEdit, setEdit, subscribeEdits,
 } from "./layer1";
 import { MarksCard, type Placement } from "./MarksCard";
+import { itemNames } from "./marksGroups";
 import { isCompact } from "./compact";
 import { clearPrefs, getPrefs, setPrefs, subscribePrefs } from "./uiPrefs";
 
@@ -52,7 +53,6 @@ export type SpecTable = {
 };
 export type ChartSpec = { v: number; kind: string; truncated: boolean; x_kind?: string; option: Record<string, unknown>; table?: SpecTable };
 
-const SORT_LABEL: Record<Switches["sort"], string> = { off: "不排序", desc: "降序", asc: "升序" };
 
 // F4 迭代 V1 第 6 条：整页同一时间只开一张标记卡。打开另一张图的卡时，这张自动关。
 let openCard: string | null = null;
@@ -333,11 +333,3 @@ function seriesCount(o: Option): number {
   return Array.isArray(o.series) ? o.series.length : 0;
 }
 
-function itemNames(o: Option, kind: Kind | null, colorBy: "series" | "data"): string[] {
-  const s = Array.isArray(o.series) ? (o.series as { name?: unknown; data?: unknown }[]) : [];
-  if (kind === "pie" && s[0] && Array.isArray(s[0].data)) return (s[0].data as { name?: unknown }[]).map((d, i) => String(d?.name ?? `第 ${i + 1} 项`));
-  // V2b B2：按类目着色时颜色行是类目（x 轴 data），和饼图一样
-  const x = o.xAxis as { data?: unknown } | undefined;
-  if (colorBy === "data" && colorByAvailable(kind, s.length) && x && Array.isArray(x.data)) return x.data.map((c, i) => String(c ?? `第 ${i + 1} 项`));
-  return s.map((x, i) => String(x?.name ?? `系列 ${i + 1}`));
-}

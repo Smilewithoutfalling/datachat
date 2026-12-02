@@ -4,7 +4,9 @@
 // 这个组件只在点开「字段编辑」时按需加载（React.lazy），不进首屏包。
 import { assembleECharts } from "flint-chart/echarts";
 import { BarChart, LineChart, PieChart, ScatterChart } from "echarts/charts";
-import { GridComponent, LegendComponent, TitleComponent, TooltipComponent } from "echarts/components";
+import {
+  DataZoomInsideComponent, GridComponent, LegendComponent, MarkLineComponent, MarkPointComponent, TitleComponent, TooltipComponent,
+} from "echarts/components";
 import { init, use as installEcharts } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -13,10 +15,19 @@ import { download } from "./exportPng";
 import { safeFilename } from "./filename";
 import { getPngSaver } from "./pngSaver";
 import "./flint.css";
-import { THEMES } from "./themes";
-import { cleanup, type Option } from "./prepare";
+import { applyLayer1To, type Edit, type EditPatch, FONT_SIZES, resolveEdit } from "./layer1";
+import { MarksCard } from "./MarksCard";
+import { itemNames } from "./marksGroups";
+import { cleanup, type Json, type Option } from "./prepare";
+import {
+  applySwitchesTo, categoryCount, compat, DEFAULT_STORED, designLabel, type Kind, resolveSwitches, type Shape, type StoredSwitches,
+  SORT_LABEL, SWITCH_LABEL, SWITCH_VALUES, SWITCHES, type SwitchName, type Switches,
+} from "./switches";
+import { DEFAULT_THEME, THEMES } from "./themes";
 
-installEcharts([BarChart, LineChart, PieChart, ScatterChart, GridComponent, LegendComponent, TitleComponent, TooltipComponent, CanvasRenderer]);
+// U7-6：标记卡的缩放、平均线和极值要 DataZoomInside / MarkLine / MarkPoint（和主图 register.ts 同一组）
+installEcharts([BarChart, LineChart, PieChart, ScatterChart, GridComponent, LegendComponent, TitleComponent, TooltipComponent,
+  DataZoomInsideComponent, MarkLineComponent, MarkPointComponent, CanvasRenderer]);
 
 type Row = Record<string, string | number | null>;
 type Field = { name: string; type: "Category" | "Quantity" | "DateTime" };
@@ -135,11 +146,17 @@ export function toPlainJson(o: Record<string, unknown>): Option {
   return out;
 }
 
+/** 编译后的系列是否堆叠（任一系列带 stack）。 */
+export function isStacked(o: Option): boolean {
+  return Array.isArray(o.series) && o.series.some((s) => !!s && typeof s === "object" && !Array.isArray(s) && typeof s.stack === "string" && s.stack !== "");
+}
+
 /** 数值标签：柱 / 线 / 面积 / 散点放在顶部，饼图放在外侧，堆叠柱放在柱内。
  *  这里不加 formatter；Flint 自己给饼图写的 `{b}: {d}%` 模板由 cleanup 和其他 formatter 一起删掉（审查 L1）。 */
 export function withLabels(o: Option, on: boolean, chartType: string): Option {
   if (!on || !Array.isArray(o.series)) return o;
-  const inside = chartType === "Stacked Bar Chart";
+  // U7-6：按编译结果是否堆叠判断，不只看图型名（「柱状图 + 颜色字段」Flint 也会堆叠，原来标签落在柱顶和上一段重叠）
+  const inside = chartType === "Stacked Bar Chart" || isStacked(o);
   return {
     ...o,
     series: (o.series as Option[]).map((s) => ({
@@ -204,16 +221,70 @@ export function compile(t: Table, chartType: string, enc: Partial<Record<Shelf, 
   return { option, merged: agg.merged };
 }
 
-/** Flint 编译 → 去函数和内部字段 → 换主题色 → 数值标签 → cleanup（和 prepare 同一个收尾：删 BANNED_KEYS 里的
- *  formatter / rich / graphic 等、删顶层 color、tooltip 强制 richText）。屏幕和导出都只用这个结果。 */
+// ---- U7-6：标记卡接到字段编辑图（phase5「U7-6」）----------------------------------------------------------
+/** Flint 图型 → 我们的 Kind（第 1 条），供兼容表和层 1 判断。 */
+export const FLINT_KIND: Record<string, Kind> = {
+  "Bar Chart": "bar", "Grouped Bar Chart": "bar", "Stacked Bar Chart": "bar", "Line Chart": "line", "Area Chart": "area",
+  "Pie Chart": "pie", "Scatter Plot": "scatter",
+};
+export const flintKind = (chartType: string): Kind => FLINT_KIND[chartType] ?? "bar";
+/** 字段编辑图不接的两项（第 2 条），值是置灰说明。 */
+export const FLINT_LOCKED: Partial<Record<SwitchName, string>> = { stack: "由图型决定", legend: "字段编辑图的图例在右侧" };
+/** 标记状态（第 4 条）：只在内存里；sw 是存储态（label 缺省 = 跟设计默认），edit 只放这张字段编辑图自己设过的字段。 */
+export type FlintMarks = { sw: StoredSwitches; edit: EditPatch };
+export const EMPTY_MARKS: FlintMarks = { sw: DEFAULT_STORED, edit: {} };
+
+/** 编译后的图形状：系列数取编译结果，x 字段是 DateTime 时为时间轴。 */
+export function flintShape(o: Option, chartType: string, t: Table, enc: Partial<Record<Shelf, string>>): Shape {
+  const kind = flintKind(chartType);
+  const xType = t.fields.find((f) => f.name === enc.x)?.type;
+  return { kind, series: Array.isArray(o.series) ? o.series.length : 0, xKind: kind === "scatter" ? "value" : xType === "DateTime" ? "time" : "category" };
+}
+
+/** Flint 把轴标签、轴名、图例的字号写死成 12，只改 textStyle.fontSize 看不出变化（第 2 条「字号」）。
+ *  写出的键登记在这张表（不进 LAYER1_KEYS：那张表的机制测试跑主图夹具，主图不写这几处，会成死条目）。 */
+export const FLINT_FONT_KEYS = ["xAxis.axisLabel.fontSize", "xAxis.nameTextStyle.fontSize", "yAxis.axisLabel.fontSize",
+  "yAxis.nameTextStyle.fontSize", "legend.textStyle.fontSize"] as const;
+export function applyFlintFont(o: Option, font: Edit["font"]): Option {
+  if (font === "m") return o;
+  const size = FONT_SIZES[font];
+  const isObj = (v: Json | undefined): v is { [k: string]: Json } => v !== null && typeof v === "object" && !Array.isArray(v);
+  for (const path of FLINT_FONT_KEYS) {
+    const [top, mid] = path.split(".");
+    const parts = Array.isArray(o[top]) ? (o[top] as Json[]) : [o[top]];
+    for (const p of parts) {
+      if (!isObj(p)) continue;
+      if (!isObj(p[mid])) p[mid] = {};
+      (p[mid] as { [k: string]: Json }).fontSize = size;
+    }
+  }
+  return o;
+}
+
+/** 生效的开关和层 1（第 4 条：设计默认 ← 这张字段编辑图自己设过的）。 */
+export function resolveMarks(m: FlintMarks, o: Option, kind: Kind): { sw: Switches; edit: Edit } {
+  return { sw: resolveSwitches(m.sw, kind, categoryCount(o)), edit: resolveEdit({}, m.edit) };
+}
+
+/** Flint 编译 → 去函数和内部字段 → 换主题色 → 层 1 → 开关 → 数值标签 → cleanup（第 3 条；和 prepare 同一个收尾：删 BANNED_KEYS
+ *  里的 formatter / rich / graphic 等、删顶层 color、tooltip 强制 richText）。屏幕和导出都只用这个结果。
+ *  不调 applyHeadroom / applyCompact：Flint 自己算版式和画布尺寸。 */
 export function buildOption(t: Table, chartType: string, enc: Partial<Record<Shelf, string>>, size: { width: number; height: number },
-  how: Agg, theme: string, labels: boolean): { option: Option; merged: number } {
+  how: Agg, theme: string, marks: FlintMarks = EMPTY_MARKS): { option: Option; merged: number; shape: Shape; sw: Switches; edit: Edit } {
   const { option, merged } = compile(t, chartType, enc, size, how);
   const plain = toPlainJson(option);
   const flintPalette = Array.isArray(plain.color) ? plain.color : [];
-  const th = THEMES[theme as keyof typeof THEMES]?.theme;
-  const themed = recolor(plain, flintPalette, th?.color ?? []) as Option;
-  return { option: cleanup(withLabels(themed, labels, chartType)), merged };
+  const themeName = (theme in THEMES ? theme : DEFAULT_THEME) as keyof typeof THEMES;
+  const th = THEMES[themeName].theme;
+  let o = recolor(plain, flintPalette, th.color) as Option;
+  const shape = flintShape(o, chartType, t, enc);
+  const { sw, edit } = resolveMarks(marks, o, shape.kind);
+  o = applyLayer1To(o, shape.kind, themeName, edit);
+  o = applyFlintFont(o, edit.font);
+  // 堆叠由 Flint 图型决定：按编译结果传给开关（只影响圆角只画最上一段），图例位置固定；数值标签由 withLabels 画
+  o = applySwitchesTo(o, { shape, theme: themeName, sw: { ...sw, label: false, legend: "bottom", stack: isStacked(o) } });
+  o = withLabels(o, sw.label && compat("label", shape).ok, chartType);
+  return { option: cleanup(o), merged, shape, sw, edit };
 }
 
 /** 在图上方补一行标题（画布图像不含标题：Flint 的 ECharts 输出没有 title）。2 倍像素。标题文字用 fillText 画，不走富文本。 */
@@ -242,10 +313,31 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
   const init0 = useMemo(() => (table ? initialEncoding(spec, table) : null), [spec, table]);
   const [chartType, setChartType] = useState(init0?.chartType ?? "Bar Chart");
   const [enc, setEnc] = useState<Partial<Record<Shelf, string>>>(init0?.enc ?? {});
-  const [labels, setLabels] = useState(false);
   const [how, setHow] = useState<Agg>("sum");
+  const [marks, setMarks] = useState<FlintMarks>(EMPTY_MARKS); // 第 4 条：只在内存里，关掉面板就丢
+  const [marksOpen, setMarksOpen] = useState(false);
+  // 第 4 条：换图型或颜色字段后，系列序号对应的系列变了，清掉系列色；其他项保留
+  const dropColors = () => setMarks((m) => ({ ...m, edit: { ...m.edit, colors: undefined } }));
+  const changeType = (v: string) => { setChartType(v); dropColors(); };
+  const changeShelf = (shelf: Shelf, v: string | undefined) => {
+    setEnc((p) => ({ ...p, [shelf]: v }));
+    if (shelf === "color") dropColors();
+  };
+  // 标记卡要的形状、生效值、颜色组项名：按固定尺寸编一次（只读结构，和屏幕上的尺寸无关）
+  const meta = useMemo(() => {
+    if (!table) return null;
+    try {
+      const r = buildOption(table, chartType, enc, { width: 640, height: 300 }, how, theme, marks);
+      const plain = buildOption(table, chartType, enc, { width: 640, height: 300 }, how, theme, { sw: marks.sw, edit: { ...marks.edit, colors: {}, other: false } });
+      const cats = categoryCount(plain.option);
+      return { ...r, items: itemNames(plain.option, r.shape.kind, r.edit.colorBy), cats };
+    } catch {
+      return null;
+    }
+  }, [table, chartType, enc, how, theme, marks]);
   const [saved, setSaved] = useState("");
   const [failed, setFailed] = useState(false);
+  const setSw = <K extends SwitchName>(k: K, v: Switches[K]) => setMarks((m) => ({ ...m, sw: { ...m.sw, [k]: v } }));
   const status = useRef<HTMLDivElement>(null); // 编译耗时 / 失败原因直接写进 DOM，不进 state（避免 effect 里 setState）
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<ReturnType<typeof init> | null>(null);
@@ -262,7 +354,7 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
     let err = "";
     let note = "";
     try {
-      const { option: opt, merged } = buildOption(table, chartType, enc, { width: el.current.clientWidth || 640, height: 300 }, how, theme, labels);
+      const { option: opt, merged } = buildOption(table, chartType, enc, { width: el.current.clientWidth || 640, height: 300 }, how, theme, marks);
       note = merged > 0 ? ` · 同一分组有多行，已${AGG_LABEL[how]}合并 ${merged} 行` : "";
       chart.current.setOption(opt, { notMerge: true });
     } catch (e) {
@@ -270,7 +362,7 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
     }
     if (status.current) status.current.textContent =
       `由 Flint 编译 · ${table.rows.length} 行 · 编译加渲染 ${Math.round(performance.now() - t0)} ms${note}${err ? ` · 失败：${err}` : ""}`;
-  }, [table, chartType, enc, theme, labels, how]);
+  }, [table, chartType, enc, theme, marks, how]);
 
   // 导出 PNG：屏幕上就是 Flint 编出来的那张，直接取画布（2 倍像素，背景用主题底色），文件名同主图规则。
   const onExport = async () => {
@@ -280,9 +372,18 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
       const th = THEMES[theme as keyof typeof THEMES]?.theme;
       const backendTitle = (spec.option as { title?: { text?: unknown } }).title?.text;
       const changed = chartType !== init0?.chartType || JSON.stringify(enc) !== JSON.stringify(init0?.enc) || how !== "sum";
-      const title = exportTitle(backendTitle, changed, enc, how, chartType);
-      const url = await withTitle(chart.current!.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: th?.backgroundColor }),
-        title, th?.backgroundColor ?? "#fff", th?.title.textStyle.color ?? "#1d1d1f");
+      // 第 2 条「标题」：标题带优先用标记卡里填的标题；屏幕上的 title 在取图前临时拿掉，免得导出图里出现两遍
+      const own = meta?.edit.title ?? null;
+      const title = own ?? exportTitle(backendTitle, changed, enc, how, chartType);
+      const c = chart.current!;
+      if (own) c.setOption({ title: { show: false } });
+      let raw: string;
+      try {
+        raw = c.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: th?.backgroundColor });
+      } finally {
+        if (own) c.setOption({ title: { show: true } });
+      }
+      const url = await withTitle(raw, title, th?.backgroundColor ?? "#fff", th?.title.textStyle.color ?? "#1d1d1f");
       const name = safeFilename(title, "字段编辑图");
       const saver = getPngSaver();
       if (saver) saver(url, name).then(setSaved, () => setFailed(true));
@@ -297,11 +398,11 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
   const drop = (shelf: Shelf) => (e: React.DragEvent) => {
     e.preventDefault();
     const f = e.dataTransfer.getData("text/x-field");
-    if (f) setEnc((p) => ({ ...p, [shelf]: f }));
+    if (f) changeShelf(shelf, f);
   };
   return (
     <div className="flint-ed" data-testid="flint-editor">
-      <div className="flint-row">
+      <div className="flint-row flint-top">
         <span className="flint-k">字段</span>
         {table.fields.map((f) => (
           <span key={f.name} className={`flint-chip ${f.type === "Quantity" ? "q" : "c"}`} draggable
@@ -309,9 +410,8 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
             {f.type === "Quantity" ? "#" : "Aa"} {f.name}
           </span>
         ))}
-        <label className="flint-opt">
-          <input type="checkbox" checked={labels} onChange={(e) => setLabels(e.target.checked)} />数值标签
-        </label>
+        <button type="button" className={`marks-toggle${marksOpen ? " on" : ""}`} aria-expanded={marksOpen} data-testid="flint-marks-toggle"
+          onClick={() => setMarksOpen(!marksOpen)}>标记</button>
         <button type="button" className="flint-export" onClick={onExport}>导出 PNG</button>
         {failed && <span className="warn small" role="alert">导出失败</span>}
         {saved && <span className="hint small" role="status" title={saved}>已保存到 {saved}</span>}
@@ -325,17 +425,34 @@ export default function FlintEditor({ spec, theme }: { spec: ChartSpec; theme: s
         )}
         <label className="flint-type">
           图型
-          <select aria-label="Flint 图型" value={chartType} onChange={(e) => setChartType(e.target.value)}>
+          <select aria-label="Flint 图型" value={chartType} onChange={(e) => changeType(e.target.value)}>
             {FLINT_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>
         </label>
+        {meta && compat("sort", meta.shape).ok && (
+          <label className="flint-type">
+            {SWITCH_LABEL.sort}
+            <select aria-label={`字段编辑图${SWITCH_LABEL.sort}`} value={meta.sw.sort} onChange={(e) => setSw("sort", e.target.value as Switches["sort"])}>
+              {SWITCH_VALUES.sort.map((x) => <option key={x} value={x}>{SORT_LABEL[x]}</option>)}
+            </select>
+          </label>
+        )}
+        {marksOpen && meta && (
+          <MarksCard shape={meta.shape} sw={meta.sw} onSwitch={setSw} edit={meta.edit} items={meta.items}
+            onChange={(p) => setMarks((m) => ({ ...m, edit: { ...m.edit, ...p } }))}
+            palette={THEMES[(theme in THEMES ? theme : DEFAULT_THEME) as keyof typeof THEMES].theme.color}
+            pieCount={meta.shape.kind === "pie" ? meta.items.length : 0} placement={{ dir: "down", maxHeight: 460 }}
+            onReset={() => setMarks(EMPTY_MARKS)} dirty={Object.keys(marks.edit).length > 0 || SWITCHES.some((k) => marks.sw[k] !== DEFAULT_STORED[k])}
+            labelTooMany={designLabel(meta.shape.kind, meta.cats).tooMany && marks.sw.label === undefined}
+            xName={enc.x ?? ""} locked={FLINT_LOCKED} onDone={() => setMarksOpen(false)} />
+        )}
       </div>
       <div className="flint-row">
         {(["x", "y", "color"] as Shelf[]).map((s) => (
           <label key={s} className={`flint-shelf${enc[s] ? " on" : ""}`} onDragOver={(e) => e.preventDefault()} onDrop={drop(s)}>
             <span className="flint-k">{SHELF_LABEL[s]}</span>
             <select aria-label={`${SHELF_LABEL[s]}字段`} value={enc[s] ?? ""}
-              onChange={(e) => setEnc((p) => ({ ...p, [s]: e.target.value || undefined }))}>
+              onChange={(e) => changeShelf(s, e.target.value || undefined)}>
               <option value="">拖字段到这里</option>
               {table.fields.map((f) => <option key={f.name} value={f.name}>{f.name}</option>)}
             </select>

@@ -14,3 +14,5 @@
 .flint-export { font-size: 12px; }
 .flint-opt input[type="checkbox"] { width: auto; height: auto; margin: 0; padding: 0; }
 .flint-opt + .flint-export { margin-right: auto; }
+.flint-top { position: relative; }
+.marks-item.locked .marks-key { color: #A0A0A5; }

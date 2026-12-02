@@ -6,12 +6,15 @@ import inject from "../src/generated/inject.json" with { type: "json" };
 // Flint 原生的 tooltip / 轴标签 formatter 会把列名、类目值拼成 HTML；buildOption 先 JSON 往返去函数，再走 prepare 的 cleanup。
 // 这里走真实产品路径：上传 inject.csv（列名和类目值都是 P1–P7），fake 后端 inject-bar / inject-pie 出图（带 table），
 // 打开每张图的字段编辑（反向对照：把 buildOption 改回直接用 Flint 原始 option，本用例实测抓到 962 条 img@onerror / svg@onload，2026-11-30）
-// 打开每张图的字段编辑，7 种图型 × 数值标签开关逐个悬停，断言：不执行、不新增危险元素或属性、无弹窗、无 CSP 违规。
+// 打开每张图的字段编辑，7 种图型 × 两轮（重置后的默认 / 标记全开 + 载荷标题，U7-6）逐个悬停，断言：不执行、不新增危险元素或属性、
+// 无弹窗、无 CSP 违规。数值标签从 U7-6 起在字段编辑图的标记卡里（Flint 面板原来的复选框已删）。
 const auth = { Authorization: `Bearer ${E2E_TOKEN}` };
 const TYPES = ["Bar Chart", "Grouped Bar Chart", "Stacked Bar Chart", "Line Chart", "Area Chart", "Pie Chart", "Scatter Plot"];
 type Win = { __pwned?: unknown; __bad: string[]; __csp: string[]; __armed: boolean };
 
-test("字段编辑注入：7 种图型 × 数值标签开关，悬停 tooltip，不执行、不成元素", async ({ page }) => {
+const SWITCHES_ON = ["数值标签", "平滑", "渐变", "圆角", "平均线和极值", "缩放"];
+
+test("字段编辑注入：7 种图型 × 标记默认 / 全开，悬停 tooltip，不执行、不成元素", async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 1600, height: 1000 });
   const dialogs: string[] = [];
@@ -75,7 +78,25 @@ test("字段编辑注入：7 种图型 × 数值标签开关，悬停 tooltip，
     for (const t of TYPES) {
       await ed.getByLabel("Flint 图型").selectOption(t);
       for (const on of [false, true]) {
-        await ed.getByLabel("数值标签").setChecked(on);
+        await ed.getByTestId("flint-marks-toggle").click();
+        const card = ed.getByTestId("marks-card");
+        await expect(card).toHaveCount(1);
+        if (!on) {
+          const reset = card.getByRole("button", { name: "重置" });
+          if (await reset.isEnabled()) await reset.click();
+        } else {
+          for (const g of ["标签", "形状", "轴", "文字"]) {
+            const head = card.locator(".marks-ghead").filter({ hasText: g });
+            if ((await head.getAttribute("aria-disabled")) !== "true" && (await head.getAttribute("aria-pressed")) !== "true") await head.click();
+          }
+          for (const name of SWITCHES_ON) {
+            const sw = card.getByRole("switch", { name, exact: true });
+            if (await sw.count()) await sw.setChecked(true);
+          }
+          await card.getByRole("textbox", { name: "标题", exact: true }).fill(Object.values(inject.payloads)[2]);
+        }
+        await card.getByRole("button", { name: "完成" }).click();
+        await expect(card).toHaveCount(0);
         await page.waitForTimeout(250);
         await canvas.scrollIntoViewIfNeeded();
         const b = (await canvas.boundingBox())!;

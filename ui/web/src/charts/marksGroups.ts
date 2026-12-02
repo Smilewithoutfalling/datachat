@@ -3,7 +3,8 @@
 // 所以隐藏只是视觉，生效规则不变。组理由是静态组文案，不从组内各项的 compat 理由拼接（各项理由互不相同）。
 // 按现有 COMPAT，能走到的不可用情形只有三种（第 4 条的表）；marksGroups.test.ts 逐格枚举钉住，COMPAT 一改这里就红。
 import { colorByAvailable, hasAxis } from "./layer1";
-import { compat, KIND_LABEL, type Shape, type SwitchName } from "./switches";
+import type { Option } from "./prepare";
+import { compat, type Kind, KIND_LABEL, type Shape, type SwitchName } from "./switches";
 
 export const GROUPS = ["color", "label", "shape", "axis", "text"] as const;
 export type Group = (typeof GROUPS)[number];
@@ -57,4 +58,14 @@ export function groupStates(s: Shape): GroupState[] {
     const ok = items.length > 0;
     return { group, ok, reason: ok ? null : groupReason(group, s), items };
   });
+}
+
+/** 颜色组列出的项名：饼图是扇区，按类目着色时是类目，其余是系列（主图和字段编辑图共用）。 */
+export function itemNames(o: Option, kind: Kind | null, colorBy: "series" | "data"): string[] {
+  const s = Array.isArray(o.series) ? (o.series as { name?: unknown; data?: unknown }[]) : [];
+  if (kind === "pie" && s[0] && Array.isArray(s[0].data)) return (s[0].data as { name?: unknown }[]).map((d, i) => String(d?.name ?? `第 ${i + 1} 项`));
+  // V2b B2：按类目着色时颜色行是类目（x 轴 data），和饼图一样
+  const x = o.xAxis as { data?: unknown } | undefined;
+  if (colorBy === "data" && colorByAvailable(kind, s.length) && x && Array.isArray(x.data)) return x.data.map((c, i) => String(c ?? `第 ${i + 1} 项`));
+  return s.map((x, i) => String(x?.name ?? `系列 ${i + 1}`));
 }
