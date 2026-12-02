@@ -168,6 +168,7 @@ S 定：**目前只在自己的电脑上安装使用，不对外分发**，§1 �
      - OR 表达式取宽松分支。
      - 宽松但少见的许可证：Unlicense、0BSD、CC0、MIT-0、Zlib、Unicode-3.0、CDLA-Permissive-2.0、MIT-CMU、PSF、CNRI-Python。
      - PyInstaller 进例外（bootloader 例外）。
+5. **版本锁（#186，DEVLOG [238]）**：打包和审计（release、desktop、sidecar、licenses）装 Python 依赖时都带 `-c packaging/constraints-win-py311.txt`，所以随包的版本就是 NOTICES 里列的版本。升级流程：改 requirements*.txt 或 constraints → 开 PR → 从 licenses 工件取 out-notices.txt 覆盖 NOTICES → 按 NOTICES「Python 依赖」一节同步 constraints（`test_constraints_match_notices_python_section` 会把两边不一致的地方指出来）。
 
 ## 6. D5 代码签名（前置事项，S 或有主体的一方办）
 

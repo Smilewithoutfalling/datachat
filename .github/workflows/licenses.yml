@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - "requirements.txt"
+      - "packaging/constraints-win-py311.txt"
       - "packaging/requirements-build.txt"
       - "ui/web/package.json"
       - "ui/web/package-lock.json"
@@ -55,7 +56,7 @@ jobs:
       - name: Python：干净 venv 只装运行依赖 + 打包依赖，pip-licenses
         run: |
           python -m venv lv
-          lv\Scripts\python -m pip install --disable-pip-version-check -q -r requirements.txt -r packaging/requirements-build.txt pip-licenses==5.5.5
+          lv\Scripts\python -m pip install --disable-pip-version-check -q -r requirements.txt -r packaging/requirements-build.txt -c packaging/constraints-win-py311.txt pip-licenses==5.5.5
           if ($LASTEXITCODE -ne 0) { throw "pip install 失败" }
           lv\Scripts\pip-licenses --format=json --with-urls --with-license-file --no-license-path `
             --ignore-packages pip-licenses prettytable wcwidth pip setuptools --output-file lic-py.json
@@ -99,7 +100,7 @@ jobs:
         run: |
           python scripts/licenses/notices.py --py lic-py.json --js lic-js.json --rs lic-rs.json -o out-notices.txt
           python -c "import sys; a=open('THIRD_PARTY_NOTICES.txt',encoding='utf-8').read().replace('\r\n','\n'); b=open('out-notices.txt',encoding='utf-8').read().replace('\r\n','\n'); sys.exit(0 if a==b else 1)"
-          if ($LASTEXITCODE -ne 0) { throw "THIRD_PARTY_NOTICES.txt 过期：从本 run 的工件 licenses-report 取 out-notices.txt，改名覆盖仓库根目录那份再提交" }
+          if ($LASTEXITCODE -ne 0) { throw "THIRD_PARTY_NOTICES.txt 过期：从本 run 的工件 licenses-report 取 out-notices.txt，改名覆盖仓库根目录那份；Python 段有变就同步 packaging/constraints-win-py311.txt，再提交" }
 
       - name: 上传报告
         if: always()

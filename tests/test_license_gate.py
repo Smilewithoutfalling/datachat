@@ -67,3 +67,58 @@ def test_exception_scoped_by_ecosystem_and_license():
     ]
     bad = notices.check(rows)
     assert len(bad) == 2 and "js: pyinstaller" in bad[0] and "SSPL" in bad[1]
+
+
+# ── #186：打包与审计共用 Python 版本锁 ─────────────────────────────────────
+_ROOT = os.path.join(os.path.dirname(__file__), "..")
+_CONSTRAINTS = "packaging/constraints-win-py311.txt"
+
+
+def _norm(name):
+    import re
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _constraints():
+    out = {}
+    for line in open(os.path.join(_ROOT, _CONSTRAINTS), encoding="utf-8"):
+        line = line.split("#", 1)[0].strip()
+        if line:
+            n, v = line.split("==")
+            out[_norm(n)] = v
+    return out
+
+
+def test_constraints_match_notices_python_section():
+    """constraints 去掉构建期工具后 = NOTICES 列的 Python 包与版本，一项不多一项不少（NOTICES 由 CI 校验为最新）。"""
+    text = open(os.path.join(_ROOT, "THIRD_PARTY_NOTICES.txt"), encoding="utf-8").read()
+    sec = text.split("## Python 依赖", 1)[1].split("\n## ", 1)[0]
+    listed = {_norm(l.split()[1]): l.split()[2] for l in sec.splitlines() if l.startswith("- ")}
+    build_only = {_norm(n) for n in notices.BUILD_ONLY | {"pyinstaller"}}
+    shipped = {n: v for n, v in _constraints().items() if n not in build_only}
+    assert listed and listed == shipped
+
+
+def test_constraints_agree_with_requirements_pins():
+    """requirements*.txt 里锁的版本（Windows + 3.11 生效的那些）必须与 constraints 一致，否则 pip 直接冲突。"""
+    c = _constraints()
+    for req in ("requirements.txt", "packaging/requirements-build.txt"):
+        for line in open(os.path.join(_ROOT, req), encoding="utf-8"):
+            line = line.split("#", 1)[0].strip()
+            if not line or "==" not in line:
+                continue
+            spec, _, marker = line.partition(";")
+            if "linux" in marker or ">= \"3.12\"" in marker:
+                continue
+            n, v = (s.strip() for s in spec.split("=="))
+            assert c.get(_norm(n)) == v, f"{req}: {n}=={v} 与 constraints 不一致"
+
+
+@pytest.mark.parametrize("wf", ["release", "desktop", "sidecar", "licenses"])
+def test_packaging_workflows_install_with_constraints(wf):
+    """打包（release/desktop/sidecar）与审计（licenses）装 Python 依赖都必须带 -c 同一份 constraints。"""
+    s = open(os.path.join(_ROOT, ".github", "workflows", f"{wf}.yml"), encoding="utf-8").read()
+    installs = [l for l in s.splitlines() if "pip install" in l and "requirements.txt" in l]
+    assert installs, wf
+    for l in installs:
+        assert f"-c {_CONSTRAINTS}" in l, f"{wf}: {l.strip()}"
