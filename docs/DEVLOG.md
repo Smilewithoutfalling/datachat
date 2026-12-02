@@ -11989,7 +11989,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - CI 首跑（9fcc3cf）licenses run 46649556640 红在「NOTICES 是否最新」：间接依赖 opentelemetry-api 1.45.2→1.45.3（没锁版本，上游发了新版），闸门本身放行。按 S 12-01 21:09 同意，NOTICES 换成该 run 工件 licenses-report（15489688060）的 out-notices.txt；锁版本另开 issue。
 - 未做：requireSignedVersion 真正拦截的实测要等两版都开了这一项之后跑 update-e2e；提示条位置等 S 本机看界面再定；U7-5、U7-6 按「方案先行」先写 phase5 方案。
 
-## [238] 2026-12-02 #186 打包与许可证审计共用 Python 版本锁 · commit <待提交>
+## [238] 2026-12-02 #186 打包与许可证审计共用 Python 版本锁 · commit 85c5531（PR #187）
 
 - 回填：[237] = afd27bf（PR #185），最终 head 9d89e53 的 tests 46653460897、desktop 46653460712、licenses 46653460747 均 success。
 - 起因：#185 首跑时，licenses run 46649556640 红了，原因是间接依赖 opentelemetry-api 漂移（requirements.txt 没锁间接依赖）。release 已经 `needs: licenses`，上游一发新版就会卡住发版，而且打包装到的版本和 NOTICES 里列的版本可能不一致。S 12-02 08:38 北京说「现在就做」。
@@ -12000,3 +12000,12 @@ S 11-25 授权小问题自定，按此口径执行。
 - 变异：把 constraints 里的 numpy 改成 2.4.5，2 条测试红；去掉 release.yml 的 -c，1 条红；还原后全绿。
 - 本机：test_license_gate + test_desktop_installer + test_gen_update_key 全绿。全量交给 CI。
 - 未做：#186 验收第二条「同一 commit 隔天重跑 licenses，NOTICES 仍一致」，要等合并后隔天 rerun 才有两个 run id，届时贴 #186 再关。
+
+## [239] 2026-12-02 U7-6 方案：标记卡接到字段编辑图（只改文档）· commit <待提交>
+
+- 回填：[238] = 85c5531（PR #187）。head 7ffefe2 上 tests 46781506984、desktop 46781506877、licenses 46781506878、sidecar 46781506915 均 success；之后在 master 上手动触发的 licenses 46784229799 也是 success。
+- 依据：S 在 2026-12-02 09:33（北京）宣布前端解冻，同意先写 U7-6 方案（按「方案先行」，方案单独开 PR）。
+- phase5 新增一节「U7-6：标记卡接到字段编辑图」，内容包括：图型对应、各项接与不接的表、管线顺序、状态只放内存、界面、验收。
+- 实测：2026-12-02 用 flint-chart 1.1.1 编译了 5 种图型，看到三点：图例竖排在右侧；轴标签、轴名、图例的字号写死为 12；「柱状图 + 颜色字段」会自带 stack。由此发现 `withLabels` 在这种情况下仍把标签放在柱顶，写进方案第 3 条，和实现一起修。
+- BACKLOG U7-6 更正：标记卡本来没有「轴名」这一项，原验收里的「改轴名」改为「改标题」。
+- S 2026-12-02 09:36（北京）/ 01:36（UTC）评审通过：堆叠、图例置灰；状态只放内存、不继承主图；轴名不做。
