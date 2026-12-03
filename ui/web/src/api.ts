@@ -6,6 +6,14 @@ export class Unauthorized extends Error {
   }
 }
 
+export const NETWORK_MSG = "连不上 datachat 本地服务。确认它还在运行，再试一次。";
+export class NetworkError extends TypeError {
+  constructor() {
+    super(NETWORK_MSG);
+    this.name = "NetworkError";
+  }
+}
+
 export class ApiError extends Error {
   constructor(public status: number, public detail: string) {
     super(`${status}: ${detail}`);
@@ -43,7 +51,15 @@ export class Api {
     }
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${this.token}`);
-    const res = await this.fetchImpl!(path, { ...init, headers, credentials: "omit", referrerPolicy: "no-referrer" });
+    // 报错态补测（DEVLOG [258]）：fetch 本身失败（本地服务没在跑、断网）时浏览器只给英文 "Failed to fetch"，界面原样显示。
+    // 换成中文说法；用户主动中止（AbortError）照旧抛出，不改写
+    let res: Response;
+    try {
+      res = await this.fetchImpl!(path, { ...init, headers, credentials: "omit", referrerPolicy: "no-referrer" });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") throw e;
+      throw new NetworkError();
+    }
     if (res.status === 401) {
       this.listeners.forEach((fn) => fn());
       throw new Unauthorized();
