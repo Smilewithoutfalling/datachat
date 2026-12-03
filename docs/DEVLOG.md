@@ -12185,6 +12185,9 @@ S 11-25 授权小问题自定，按此口径执行。
   - 禁用控件 4 处改用 `var(--disabled-fg)`，值仍是 #A0A0A5：`button.primary:disabled`、`button.destroy:disabled`、`.marks-ghead[aria-disabled]`、`select:disabled option`。WCAG 1.4.3 对 inactive component 豁免，浅灰本身表达「不可用」。S 可否决。
   - `grep -ri a0a0a5 ui/web/src` 只剩变量定义一处和两处注释。
 - 不在范围内：`--muted #7A7A7A` 白底 4.29:1，也略低于 4.5:1，另开 issue。
-- 视觉基线：f4-visual 的 08、11、24、25 四屏都含次要文字（步骤状态、占位符、失败卡提示、输入区提示），预期全部变化。按 HANDOVER §6 从 CI 工件取 actual 覆盖。
+- 视觉基线：CI（0f92e77，tests run 47016696375，web job 143947821907）里 e2e 57 过 3 红，红的只有 f4-visual 08、11、25；vitest 1038 全过。
+  - 差异像素：08 为 2115，11 为 6073，25 为 2276。
+  - 逐张看了 artifact `playwright-results`（15676822942）的 diff：差异全部是次要文字字形，按 expected 取色是 (160,160,165) 一类，actual 是 (110,110,115) 一类。没有位移、重叠或截断。
+  - 三张换成这次 CI 的 x64 actual。24（窄屏失败页）没红，因为它的底注已是 #6B6B70，不受影响。
 - 包体积（gzip）：index.css 11527 → 11543 B（+16），index.js 366727 → 366731 B，FlintEditor.css 538 → 540 B。
 
