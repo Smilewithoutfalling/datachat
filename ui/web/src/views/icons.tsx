@@ -97,8 +97,8 @@ export function StepIcon({ state }: { state: "done" | "running" | "pending" | "f
   if (state === "running")
     return (
       <svg className="spin" width={13} height={13} viewBox="0 0 16 16" fill="none" aria-hidden="true" data-icon="">
-        <circle cx="8" cy="8" r="6.2" stroke="#D8E8F8" strokeWidth={1.6} />
-        <path d="M8 1.8a6.2 6.2 0 0 1 6.2 6.2" stroke="#0066CC" strokeWidth={1.6} strokeLinecap="round" />
+        <circle className="step-ring" cx="8" cy="8" r="6.2" stroke="#D8E8F8" strokeWidth={1.6} />
+        <path className="step-arc" d="M8 1.8a6.2 6.2 0 0 1 6.2 6.2" stroke="#0066CC" strokeWidth={1.6} strokeLinecap="round" />
       </svg>
     );
   const color = state === "done" ? "#34C759" : state === "failed" ? "#E5484D" : "#D8D8DC";

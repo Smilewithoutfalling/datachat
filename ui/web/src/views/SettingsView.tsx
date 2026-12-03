@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type Appearance, getAppearance, setAppearance } from "../appearance";
 import { type Client, errText } from "../client";
 import type { Catalog, Connection, ConnectionTest, KeyStatus, MemoryMode, Settings, SettingSource } from "../types";
 import { ConnectionForm } from "./ConnectionForm";
@@ -25,6 +26,7 @@ export function SettingsView({ c, onKeyChange, onBack }: { c: Client; onKeyChang
   const [settings, setSettings] = useState<Settings | null>(null);
   const [timeout, setTimeoutText] = useState("");
   const [execTimeout, setExecTimeout] = useState("20");   // N8（#210）
+  const [look, setLook] = useState<Appearance>(getAppearance); // 深色模式（[259]）：本机设置，不走后端
   const [memory, setMemory] = useState<MemoryMode>("state");   // 兜底跟后端默认档一致（C-021）
   const [rewrite, setRewrite] = useState(false); // 批 4b：改写开关（设置页存的值，不是生效值）
   const [edit, setEdit] = useState<Edit>(null);
@@ -215,6 +217,21 @@ export function SettingsView({ c, onKeyChange, onBack }: { c: Client; onKeyChang
             <div className="form-actions">
               <button type="submit" className="primary">保存记忆设置</button>
             </div>
+          </form>
+
+          <form data-testid="appearance-form" onSubmit={(e) => e.preventDefault()}>
+            <div className="sec-head"><h2>外观</h2></div>
+            <label className="inline">
+              界面颜色
+              <span className="ctl">
+                <select aria-label="界面颜色" value={look} onChange={(e) => { const v = e.target.value as Appearance; setLook(v); setAppearance(v); }}>
+                  <option value="system">跟随系统</option>
+                  <option value="light">浅色</option>
+                  <option value="dark">深色</option>
+                </select>
+              </span>
+            </label>
+            <p className="hint">改了立即生效，只存在这台电脑上。图表画布的颜色跟着图表的「主题」走，深色界面下可以在图表下方把主题换成「暗色画布」。</p>
           </form>
         </section>
       </div>
