@@ -30,6 +30,8 @@ export function SessionView({ c, id, datasetName, title: titleProp, keyConfigure
   const [error, setError] = useState("");
   const [askError, setAskError] = useState("");
   const [draft, setDraft] = useState("");
+  // 读屏补测（DEVLOG [258]）：分析开始 / 结束用一个看不见的 status 区播报，读屏用户不必盯着页面等
+  const [announce, setAnnounce] = useState("");
   const [live, setLive] = useState<Live | null>(null); // 正在流式接收的一轮
   const [liveTurns, setLiveTurns] = useState<Record<string, Turn>>({}); // 本页实时收到、已结束的轮次（按助手消息 id）
   const [stopping, setStopping] = useState(false);
@@ -90,6 +92,7 @@ export function SessionView({ c, id, datasetName, title: titleProp, keyConfigure
       let messageId = "";
       const startedAt = Date.now();
       setLive({ question, messageId, turn, startedAt });
+      setAnnounce("正在分析");
       requestAnimationFrame(() => bottom.current?.scrollIntoView?.({ block: "end" }));
       try {
         const res = await c.ask(id, question);
@@ -116,7 +119,9 @@ export function SessionView({ c, id, datasetName, title: titleProp, keyConfigure
           // 没建起来（409 有分析在跑、401 等）：没有落库的轮次
           if (mounted.current) {
             setLive(null);
+            setAnnounce("");
             setAskError(errText(e));
+            setDraft((d) => d || question); // 没发出去：问题放回输入框，不让用户重打（报错态补测）
           }
           return;
         }
@@ -127,6 +132,7 @@ export function SessionView({ c, id, datasetName, title: titleProp, keyConfigure
         if (!mounted.current) return;
         const m = d.messages.find((x) => x.id === messageId);
         if (m) setLiveTurns((lt) => ({ ...lt, [messageId]: settle(turn, m) }));
+        setAnnounce(!m ? "" : m.status === "ok" ? "分析完成" : m.status === "cancelled" ? "已取消" : m.status === "interrupted" ? "分析中断" : "分析失败");
         setS(d);
         // P1-3（phase5 V2a §1.7）：以库里的标题为准同步标题输入框（U5 起由后端按本地规则生成）；正在编辑时不覆盖
         if (!editingTitle.current) setTitle(d.title);
@@ -247,6 +253,7 @@ export function SessionView({ c, id, datasetName, title: titleProp, keyConfigure
 
   return (
     <div className="view-root" data-testid="session-view">
+      <p className="sr-only" role="status" data-testid="sr-announce">{announce}</p>
       <Topbar
         heading={title || "未命名会话"}
         title={

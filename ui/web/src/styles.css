@@ -233,9 +233,9 @@ dialog.dialog::backdrop { background: rgba(0,0,0,.32); }
 .badge.running, .badge.ok { background: var(--accent-bg); color: var(--accent); }
 .badge.partial { background: #FFF6E0; color: var(--warn); }
 .badge.error { background: #FDECEC; color: var(--danger); }
-.badge.cancelled, .badge.interrupted, .badge.stopping { background: var(--line-muted); color: var(--muted); }
+.badge.cancelled, .badge.interrupted, .badge.stopping { background: var(--line-muted); color: #5E5E63; } /* 报错态补测：--muted 在 #F0F0F2 上 4.45:1 不到 AA，用 #5E5E63（5.6:1）*/
 .badge.success { background: #E9F8EE; color: #177A35; }
-.badge.neutral { background: var(--line-muted); color: var(--muted); }
+.badge.neutral { background: var(--line-muted); color: #5E5E63; }
 
 .stepbar { display: flex; align-items: center; gap: 9px; min-height: 38px; padding: 0 12px; background: var(--bg-muted); border: 1px solid var(--line-muted); border-radius: 10px; font-size: var(--fs-aux); color: #333336; flex-wrap: wrap; align-self: stretch; }
 .step { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -565,7 +565,7 @@ button.verify.unverified:hover:not(:disabled) { background: var(--warn-bg); }
 /* 验收 r2 §2.2：浮层压在柱子上时要看得见改色效果——半透明加轻微模糊，结构不动 */
 .marks-card { background: rgba(245,245,247,.58); -webkit-backdrop-filter: blur(1px); backdrop-filter: blur(1px); box-shadow: 0 8px 28px rgba(0,0,0,.16), 0 0 0 1px rgba(0,0,0,.04); }
 .marks-card [role="region"] { background: rgba(255,255,255,.42); }
-.errcard .tech-toggle, .test-fail .tech-toggle { display: inline-flex; align-items: center; gap: 3px; margin-top: 8px; padding: 0; border: none; background: none; font-size: var(--fs-aux); color: #B3121B; opacity: .8; cursor: pointer; height: auto; }
+.errcard .tech-toggle, .test-fail .tech-toggle { display: inline-flex; align-items: center; gap: 3px; margin-top: 8px; padding: 0; border: none; background: none; font-size: var(--fs-aux); color: #B3121B; opacity: 1; cursor: pointer; height: auto; }
 .errcard .tech-body, .test-fail .tech-body { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: "JetBrains Mono", Consolas, monospace; font-size: var(--fs-aux); color: #8C1D18; opacity: .85; }
 .dialog-close { position: absolute; top: 14px; right: 14px; width: 28px; height: 28px; padding: 0; border: none; border-radius: 7px; background: transparent; color: #8E8E93; display: inline-flex; align-items: center; justify-content: center; }
 .dialog-close:hover { background: var(--bg-muted); }
