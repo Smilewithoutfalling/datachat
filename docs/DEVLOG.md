@@ -12168,9 +12168,23 @@ S 11-25 授权小问题自定，按此口径执行。
 - 测试：pytest `test_exec_timeout_setting_reaches_analysis`（没设不传、设 30 传 30、9/121 → 422、坏值回默认）；vitest 新增「设置：代码执行超时越界或非整数前端拦下」，旧用例「超时越界前端拦下」请求体期望改为 `{timeout: 120, exec_timeout: 20}`（同一表单多了一项，行为变了）；e2e f1 填 45、刷新后仍 45。回退红：post_message 不传设置后 pytest 红。
 - 顺带（文档）：BACKLOG P14 补状态——「输出的不是代码」已由 [188]（d508e14）做完；剩「计划过长时追加提示」要改提示词、需内网回归，未做。
 
-## [254] 2026-12-03 BACKLOG P14 挂账纪律：不单独过闸、不单独合并 · commit <待提交>
+## [254] 2026-12-03 BACKLOG P14 挂账纪律：不单独过闸、不单独合并 · commit e660ec9（PR #212）
 
 - 回填：[253] = cb91cf4（PR #211），CI tests 46894674535、desktop 46894674444、sidecar 46894674565，均为 success。
 - S 2026-12-03 08:36（北京）同意 P14 不专门跑内网闸门，并补了一条纪律：挂账期间 P14 分支不得单独合并。它要和下一次 planner/codegen 的 prompt 批同批合并，共用那一次的全量闸门。
 - BACKLOG 的 P14 一节和表格行写成三行（已接住 / 未验 / 合并前置），附不专门跑的依据，以及下次同批时顺带看的两样：mul_013 和 `assess --diff` 的 `planner.length` 分布。
 - 只改文档，不跑评测。
+
+## [255] 2026-12-03 次要文字对比度：#A0A0A5 → #6E6E73（#213）· commit <待提交>
+
+- 回填：[254] = e660ec9（PR #212），CI tests 47007058873、licenses 47008279346，均为 success。
+- 11 月体检发现次要文字用 #A0A0A5，白底只有 2.6:1，#F5F5F7 上 2.39:1，低于 AA 的 4.5:1。S 2026-12-03 09:54（北京）同意统一修。
+- 改法：
+  - `styles.css` 的 `:root` 新增 `--aux: #6E6E73`，与 genie.css 的 `--g-aux` 同值。白底 5.07:1、#F5F5F7 上 4.66:1。
+  - 信息性文字 37 处加 flint.css 1 处，改用 `var(--aux)`：底注、提示、计数、元信息、占位符、步骤状态、只读字段。
+  - 禁用控件 4 处改用 `var(--disabled-fg)`，值仍是 #A0A0A5：`button.primary:disabled`、`button.destroy:disabled`、`.marks-ghead[aria-disabled]`、`select:disabled option`。WCAG 1.4.3 对 inactive component 豁免，浅灰本身表达「不可用」。S 可否决。
+  - `grep -ri a0a0a5 ui/web/src` 只剩变量定义一处和两处注释。
+- 不在范围内：`--muted #7A7A7A` 白底 4.29:1，也略低于 4.5:1，另开 issue。
+- 视觉基线：f4-visual 的 08、11、24、25 四屏都含次要文字（步骤状态、占位符、失败卡提示、输入区提示），预期全部变化。按 HANDOVER §6 从 CI 工件取 actual 覆盖。
+- 包体积（gzip）：index.css 11527 → 11543 B（+16），index.js 366727 → 366731 B，FlintEditor.css 538 → 540 B。
+
