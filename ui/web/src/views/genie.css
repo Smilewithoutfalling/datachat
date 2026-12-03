@@ -107,7 +107,7 @@ button.primary { font-weight: 400; }
 .preview table.zebra th.rownum { background: #F5F5F7; }
 .col-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .col-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
-.col-type { flex: none; font-size: 10px; line-height: 16px; padding: 0 4px; border-radius: 4px; color: #6E6E73; background: rgba(255,255,255,.8); border: 1px solid #DDE3EA; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.col-type { flex: none; font-size: 11px; line-height: 16px; padding: 0 4px; border-radius: 4px; color: #6E6E73; background: rgba(255,255,255,.8); border: 1px solid #DDE3EA; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .col-type-num { color: #1F6FB2; }
 .col-type-date { color: #159A8C; font-family: inherit; }
 .col-flag { flex: none; color: var(--accent); font-size: 12px; }

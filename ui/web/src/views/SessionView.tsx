@@ -291,7 +291,7 @@ export function SessionView({ c, id, datasetName, title: titleProp, keyConfigure
         {s.messages.length === 0 && !live ? (
           <div className="empty-session">
             <p>还没有消息</p>
-            <p className="sub">在下面输入一个关于 {datasetName} 的问题，按 Ctrl + Enter 发送</p>
+            <p className="sub">在下面输入一个关于 {datasetName} 的问题，按 Enter 发送</p>
           </div>
         ) : (
           <ol className="messages">
@@ -336,7 +336,8 @@ export function SessionView({ c, id, datasetName, title: titleProp, keyConfigure
               t.style.height = `${Math.min(t.scrollHeight, 160)}px`;
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+              // #216：与首页一致，Enter 发送、Shift + Enter 换行；输入法组字时的 Enter 不发送。Ctrl/⌘ + Enter 照旧可用
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 submit();
               }
@@ -344,7 +345,7 @@ export function SessionView({ c, id, datasetName, title: titleProp, keyConfigure
           />
           <div className="composer-row">
             <span className="ctx-pill" title="会话创建时已绑定数据集"><IconTable size={12} /><span>{datasetName}</span></span>
-            <span className="kbd-hint">Ctrl + Enter 发送</span>
+            <span className="kbd-hint">Enter 发送 · Shift + Enter 换行</span>
             {running ? (
               <button type="button" className="send stop" disabled={!stopTarget || stopping} onClick={() => void stop(stopTarget)}>
                 <IconStop size={11} />

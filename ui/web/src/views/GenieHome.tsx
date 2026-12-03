@@ -21,7 +21,11 @@ export function GenieHome({ datasets, label, profiles, sessions, busy, upload, o
 }) {
   const [picked, setDs] = useState("");
   const [q, setQ] = useState("");
-  const ds = datasets.some((d) => d.id === picked) ? picked : (datasets[0]?.id ?? ""); // 选过的被删了就回到最新一个
+  // #216 第 5 条：默认选最近一次对话用过的数据集（用过说明读得了），没有对话再选最新上传的。
+  // 列表接口不带读取结果、首页也不为此去读文件（U2「每个文件只读一遍」），所以不能直接判断最新那份坏没坏；
+  // 本次打开里读坏过的已被 Shell 滤掉。选过的被删了也回到这条规则。
+  const recent = sessions.find((s) => datasets.some((d) => d.id === s.dataset_id))?.dataset_id;
+  const ds = datasets.some((d) => d.id === picked) ? picked : (recent ?? datasets[0]?.id ?? "");
   const ready = !!ds && !busy;
   const send = (text: string) => {
     const t = text.trim();
