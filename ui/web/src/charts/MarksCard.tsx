@@ -3,7 +3,7 @@
 // 迭代 V1（结构和无障碍语义 V2b 保留）：
 // - 5 组（marksGroups.ts）：F3 开关从工具栏挪进来，加 F4 原有的系列色、轴范围、字号、合并为'其他'。
 // - 不适用的项不渲染；整组不适用时组头 aria-disabled（不用 disabled 属性，仍可聚焦）。
-// - 组可多开：每个组头是独立的 toggle button（aria-pressed + aria-controls），各自对应一个 role=region。
+// - 组可多开：每个组头是独立的 toggle button（aria-pressed；展开时才写 aria-controls，指向不存在的 id 是 axe critical），各自对应一个 role=region。
 // - 开关仍经 onSwitch → setPrefs（按图型存），层 1 经 onChange → setEdit（只存这张图自己设过的字段）。
 // V2b（phase5「阶段 5 收尾」B1–B4）：
 // - 组从一排 tile 改成竖排组头：图标 + 组名 + 当前值 + 箭头，展开内容紧跟在自己的组头下面。
@@ -213,7 +213,7 @@ export function MarksCard({ shape, sw, onSwitch, edit, onChange, items, palette,
     const valId = `${uid}-v-${g.group}`;
     return (
       <button type="button" id={`${uid}-t-${g.group}`} className={`marks-ghead${on ? " on" : ""}`} data-group={g.group}
-        aria-pressed={on} aria-controls={`${uid}-r-${g.group}`} aria-disabled={g.ok ? undefined : true}
+        aria-pressed={on} aria-controls={on ? `${uid}-r-${g.group}` : undefined} aria-disabled={g.ok ? undefined : true}
         aria-describedby={g.ok ? undefined : valId} onClick={() => g.ok && toggle(g.group)}>
         <span className="marks-icon" aria-hidden>{GROUP_ICON[g.group]}</span>
         <span className="marks-gname">{GROUP_LABEL[g.group]}</span>

@@ -31,6 +31,7 @@ export function GenieHome({ datasets, label, profiles, sessions, busy, upload, o
   return (
     <div className="g-home" data-testid="genie-home">
       <div className="g-hero">
+        <h1 className="sr-only">首页</h1>
         <h2 className="g-hello">{greeting()}，今天想分析什么？</h2>
         {datasets.length === 0 ? upload : (
           <form className="g-ask" onSubmit={(e) => (e.preventDefault(), send(q))}>

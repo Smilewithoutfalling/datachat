@@ -12175,7 +12175,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - BACKLOG 的 P14 一节和表格行写成三行（已接住 / 未验 / 合并前置），附不专门跑的依据，以及下次同批时顺带看的两样：mul_013 和 `assess --diff` 的 `planner.length` 分布。
 - 只改文档，不跑评测。
 
-## [255] 2026-12-03 次要文字对比度：#A0A0A5 → #6E6E73（#213）· commit <待提交>
+## [255] 2026-12-03 次要文字对比度：#A0A0A5 → #6E6E73（#213）· commit c9bc6d9（PR #214）
 
 - 回填：[254] = e660ec9（PR #212），CI tests 47007058873、licenses 47008279346，均为 success。
 - 11 月体检发现次要文字用 #A0A0A5，白底只有 2.6:1，#F5F5F7 上 2.39:1，低于 AA 的 4.5:1。S 2026-12-03 09:54（北京）同意统一修。
@@ -12190,4 +12190,31 @@ S 11-25 授权小问题自定，按此口径执行。
   - 逐张看了 artifact `playwright-results`（15676822942）的 diff：差异全部是次要文字字形，按 expected 取色是 (160,160,165) 一类，actual 是 (110,110,115) 一类。没有位移、重叠或截断。
   - 三张换成这次 CI 的 x64 actual。24（窄屏失败页）没红，因为它的底注已是 #6B6B70，不受影响。
 - 包体积（gzip）：index.css 11527 → 11543 B（+16），index.js 366727 → 366731 B，FlintEditor.css 538 → 540 B。
+
+## [256] 2026-12-03 UI 无障碍 11 条：对比度、键盘焦点、菜单键盘、地标与标题层级（#215）· commit <待提交>
+
+- 回填：[255] = c9bc6d9（PR #214）。
+- 来源：2026-12-03 两轮前端体检（基于 c9bc6d9，假后端，Playwright + axe-core + Impeccable detect）。S 2026-12-03 13:33（北京）同意：严重 + 中等 11 条一个 PR，低优先和「首页默认跳过失败数据集」另开 #216。
+- 改法（编号同 #215）：
+  1. `--muted` #7A7A7A → #6E6E73（与 `--aux` 同值）。一处变量，覆盖顶栏返回/副标题、表脚、备注表头、kv dt、过程折叠标题等 30 余处。
+  2. 成功绿 #1E8E3E → #177A35（styles.css 4 处）。
+  3. 表格空值 `.na` #C0C0C5 → `var(--aux)`。
+  4. `.chart-controls label:has(:disabled)` 改为 `label:has(> :is(select, input, button):disabled)`，disabled 的 `<option>` 不再让整个图型下拉变灰。
+  5. MarksCard 组头只在展开时写 `aria-controls`。
+  6. `section.workspace` → `main`；侧栏品牌名 h1 → div；首页、会话页补 `.sr-only` h1（Topbar 新增 `heading`）；数据集页卡片标题、设置分区标题 h3 → h2（设置样式选择器改 `:is(h2, h3)`）。
+  7. 重名数据集顶栏标题拆成文件名 + 后缀两段，窄屏只截文件名。
+  8. `.composer:focus-within`、`.pill:has(select:focus-visible)`、`.g-ds-pick:has(select:focus-visible)` 画焦点。
+  9. 会话页 `.main` 加 `tabIndex=0`、`role=region`、`aria-label="对话内容"`，`:focus-visible` 内描边。
+  10. `ui.tsx` 新增 `menuKeys`、`useMenuFocus`，MoreMenu 和导出菜单接入：打开聚焦首项、上下键循环、Home/End、Tab 关闭，Esc 或选完把焦点还给按钮；菜单加 `aria-label`。新增 `menuKeys.test.tsx` 4 条。
+  11. `.link.toggle`、`.acard-foot .regen`、`.link.g-more` 最小高 24px；设置复选框 16px。
+- 本地复跑（libatk 缺失，先 `playwright install-deps chromium`）：
+  - axe 第一轮 14 屏：1440 由 color-contrast 22、critical 4、landmark 7、region 80、heading-order 1 → 全 0；1024 由 color-contrast 45、critical 8、landmark 14、region 161、heading-order 2、page-has-heading-one 4 → 全 0。
+  - axe 第二轮：宽表、列菜单、··· 菜单、删除对话框、流式中、过程展开、导出菜单、标记卡全开、200% 缩放（首页/会话）、设置页全部 0 条。
+  - 键盘：提问框获焦有外框变化；··· 菜单打开后焦点在菜单项；对话框关闭后焦点回到触发按钮。
+  - 本地读数目录 `aux213/audit-before`、`aux213/audit`、`aux213/deep-before`、`aux213/deep`（不入库）。
+- 视觉基线：CI（1defcaf，tests run 47046164983，web job 144046344840）只红 f4-visual 08、11、24、25，其余全过。
+  - 差异像素：08 为 32，11 为 452，24 为 311，25 为 548（Playwright 计数）。
+  - 逐张看了 artifact `playwright-results`（15690886551）：灰字 (122,122,122) → (110,110,115) 即 `--muted` 换色；11 与 25 另有图表工具栏「柱状图」下拉由半透明变为正常不透明，即第 4 条修复本意。无位移、重叠、截断。
+  - 四张换成这次 CI 的 x64 actual。
+- 包体积（gzip，默认级别）：index.js 366731 → 367142 B（+411），index.css 11543 → 11663 B（+120），合计 +0.53 kB。超过 #215 原写的 ≤0.3 kB，那是开 issue 时估的数，未实测；已在 #215 留更正评论，由 S 定。
 
