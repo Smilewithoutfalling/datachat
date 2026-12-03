@@ -21,7 +21,7 @@
   --bg: #FFFFFF;
   --panel: #FFFFFF;
   --fg: #1D1D1F;
-  --muted: #7A7A7A;
+  --muted: #6E6E73; /* #2xx：#7A7A7A 白底 4.29、#F5F5F7 上 3.94，不到 AA 4.5；与 --aux 同值 */
   /* #213：次要文字（底注、提示、元信息、占位符）。白底 5.07:1、#F5F5F7 上 4.66:1，与 genie.css 的 --g-aux 同值；原 #A0A0A5 白底只有 2.6:1。 */
   --aux: #6E6E73;
   /* #213：不可操作控件的文字（WCAG 1.4.3 对 inactive component 豁免），浅灰本身表达「不可用」，只用于禁用态。 */
@@ -78,6 +78,9 @@ code, pre, .mono { font-family: "JetBrains Mono", "SFMono-Regular", Consolas, mo
 .topbar-back:hover { background: var(--line-muted); color: var(--fg); }
 .topbar-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .topbar-title { font-size: var(--fs-title); font-weight: 700; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar-title.split { display: flex; min-width: 0; }
+.topbar-title .tt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.topbar-title .tt-suffix { flex: none; white-space: pre; }
 .topbar-sub { font-size: var(--fs-aux); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
 .title-input { font-size: var(--fs-title); font-weight: 700; border: 1px solid transparent; height: 30px; padding: 0 4px; margin-left: -5px; border-radius: 6px; min-width: 0; width: 100%; max-width: 560px; background: transparent; }
@@ -85,6 +88,7 @@ code, pre, .mono { font-family: "JetBrains Mono", "SFMono-Regular", Consolas, mo
 .title-input:focus { border-color: var(--accent); background: #fff; }
 .pill { height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 9999px; background: var(--bg-subtle); font-size: var(--fs-aux); color: #333336; border: none; }
 .pill select { border: none; background: transparent; height: 28px; padding: 0 2px; font-size: var(--fs-aux); cursor: pointer; box-shadow: none; }
+.pill:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; } /* 胶囊里的下拉无边框，焦点画在胶囊上 */
 .pill .swatch-dot { width: 11px; height: 11px; border-radius: 3px; flex: none; }
 .pill-outline { height: 30px; border: 1px solid var(--line-input); color: var(--accent); font-size: var(--fs-aux); font-weight: 700; padding: 0 12px; }
 
@@ -191,9 +195,9 @@ dialog.dialog::backdrop { background: rgba(0,0,0,.32); }
 /* ---------------- 通用 */
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-aux); }
-.ok { color: #1E8E3E; }
+.ok { color: #177A35; }
 .err { color: #B3121B; }
-.na { color: #C0C0C5; font-style: italic; }
+.na { color: var(--aux); font-style: italic; }
 .banner { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 9px 12px; border-radius: 10px; font-size: var(--fs-aux); background: var(--warn-bg); border: 1px solid #F2DFB4; color: #8A5200; }
 .banner svg { color: #D98200; flex: none; }
 .banner .grow { flex: 1; }
@@ -230,7 +234,7 @@ dialog.dialog::backdrop { background: rgba(0,0,0,.32); }
 .badge.partial { background: #FFF6E0; color: var(--warn); }
 .badge.error { background: #FDECEC; color: var(--danger); }
 .badge.cancelled, .badge.interrupted, .badge.stopping { background: var(--line-muted); color: var(--muted); }
-.badge.success { background: #E9F8EE; color: #1E8E3E; }
+.badge.success { background: #E9F8EE; color: #177A35; }
 .badge.neutral { background: var(--line-muted); color: var(--muted); }
 
 .stepbar { display: flex; align-items: center; gap: 9px; min-height: 38px; padding: 0 12px; background: var(--bg-muted); border: 1px solid var(--line-muted); border-radius: 10px; font-size: var(--fs-aux); color: #333336; flex-wrap: wrap; align-self: stretch; }
@@ -326,6 +330,7 @@ button.verify.unverified:hover:not(:disabled) { background: var(--warn-bg); }
 .composer textarea { border: none; resize: none; min-height: 24px; max-height: 160px; font-size: var(--fs-read); line-height: 1.6; padding: 0; background: transparent; box-shadow: none; }
 .composer textarea::placeholder { color: var(--aux); }
 .composer textarea:focus { box-shadow: none; }
+.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,102,204,.12); } /* textarea 本身无边框，焦点画在外框上（WCAG 2.4.7） */
 .composer-row { display: flex; align-items: center; gap: 8px; min-height: 34px; }
 .ctx-pill { height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: 8px; background: var(--bg-subtle); font-size: var(--fs-aux); color: #333336; max-width: 320px; }
 .ctx-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -402,7 +407,7 @@ button.verify.unverified:hover:not(:disabled) { background: var(--warn-bg); }
 .settings { max-width: var(--grid-max); margin: 0 auto; display: flex; flex-direction: column; gap: var(--card-gap-lg); } /* U1：原 778px，右侧留白约 285px（S 11-19 截图） */
 .settings form { border: 1px solid var(--line); border-radius: 14px; padding: var(--card-pad) var(--card-pad-lg); display: flex; flex-direction: column; gap: var(--card-gap); background: #fff; }
 .settings .sec-head { display: flex; align-items: center; gap: 8px; }
-.settings .sec-head h3 { font-size: var(--fs-title); font-weight: 700; margin: 0; }
+.settings .sec-head :is(h2, h3) { font-size: var(--fs-title); font-weight: 700; margin: 0; }
 .settings .sec-head .aside { margin-left: auto; font-size: var(--fs-aux); color: var(--aux); }
 .settings .stack { display: flex; flex-direction: column; gap: 7px; font-size: var(--fs-aux); color: #333336; }
 .settings .inline { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 12px; align-items: center; font-size: var(--fs-aux); color: #333336; }
@@ -440,7 +445,7 @@ button.verify.unverified:hover:not(:disabled) { background: var(--warn-bg); }
 .echart { width: 100%; height: 360px; border-radius: 11px 11px 0 0; overflow: hidden; }
 .chart-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--fs-aux); color: #333336; min-height: 46px; padding: 8px 14px 8px 16px; border-top: 1px solid var(--line-muted); }
 .chart-controls label { display: inline-flex; align-items: center; gap: 4px; }
-.chart-controls label:has(:disabled) { opacity: 0.45; }
+.chart-controls label:has(> :is(select, input, button):disabled) { opacity: 0.45; } /* 只在控件本身禁用时变淡；原来 :has(:disabled) 会被 disabled 的 <option> 命中 */
 .chart-hint { color: var(--aux); font-size: var(--fs-aux); }
 .theme-picker { display: inline-flex; align-items: center; gap: 6px; }
 .chart-png { max-width: 100%; display: block; border-radius: 12px; border: 1px solid #EEEEF0; }
@@ -541,7 +546,7 @@ button.verify.unverified:hover:not(:disabled) { background: var(--warn-bg); }
 .empty-session { margin: 22vh auto 0; text-align: center; }
 .empty-session p { margin: 0; font-size: var(--fs-body); color: var(--fg); }
 .empty-session .sub { margin-top: 6px; font-size: var(--fs-aux); color: var(--aux); }
-.key-ok { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-aux); color: #1E8E3E; }
+.key-ok { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-aux); color: #177A35; }
 .key-unset { font-size: var(--fs-aux); color: var(--warn); }
 .upload-dialog ul { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow: auto; }
 .upload-dialog li { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; background: var(--bg-muted); font-size: var(--fs-aux); }
@@ -637,7 +642,7 @@ button.verify.unverified:hover:not(:disabled) { background: var(--warn-bg); }
 .settings .conn-name { font-size: var(--fs-body); font-weight: 700; overflow-wrap: anywhere; }
 .settings .conn-sub { font-size: var(--fs-aux); color: #6B6B70; overflow-wrap: anywhere; }
 .settings .conn-probe { flex: none; font-size: var(--fs-aux); color: var(--aux); }
-.settings .conn-probe.ok { color: #1E8E3E; }
+.settings .conn-probe.ok { color: #177A35; }
 .settings .conn-probe.bad { color: #B3121B; }
 .settings .test-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: start; font-size: var(--fs-aux); }
 .settings .test-label { color: #6B6B70; padding-top: 2px; }
@@ -660,3 +665,8 @@ select:disabled option, option:disabled { color: var(--disabled-fg); }
 .ds-card.failed .ds-row { border-color: #F6D8D8; }
 .ds-stats { display: flex; flex-direction: column; gap: 2px; padding: 0 10px; margin: 0; }
 .ds-actions { display: flex; gap: 12px; padding: 6px 10px 0; font-size: var(--fs-aux); }
+
+/* #2xx 键盘与点击目标 */
+.link.toggle, .acard-foot .regen, .link.g-more { min-height: 24px; display: inline-flex; align-items: center; }
+.check input[type="checkbox"] { width: 16px; height: 16px; }
+.main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

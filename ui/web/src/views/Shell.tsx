@@ -237,7 +237,7 @@ export function Shell({ c, initialKey, desktop = inDesktopShell() }: { c: Client
     <aside className="sidebar g-side" aria-label="侧栏">
       <div className="brand">
         <span className="brand-logo"><IconSpark size={16} /></span>
-        <h1 className="brand-name">datachat</h1>
+        <div className="brand-name">datachat</div>
         <button type="button" className="icon collapse-btn" aria-label="收起侧栏" onClick={() => (setCollapsed(true), setRailOpen(false))}>
           <IconSidebar />
         </button>
@@ -292,7 +292,7 @@ export function Shell({ c, initialKey, desktop = inDesktopShell() }: { c: Client
       {sidebar}
       {railOpen ? <div className="rail-scrim" onClick={() => setRailOpen(false)} /> : null}
 
-      <section className="workspace">
+      <main className="workspace">
         {update && (
           <p className="update-bar" role="status" data-testid="update-bar">
             有新版本 {update.version}，更新后会自动重启，数据和会话都会保留。{" "}
@@ -360,7 +360,7 @@ export function Shell({ c, initialKey, desktop = inDesktopShell() }: { c: Client
           />
         )}
         {view.kind === "settings" && <SettingsView c={c} onKeyChange={setKey} onBack={onBack} />}
-      </section>
+      </main>
       {notice ? <div className="g-toast" role="status">{notice}</div> : null}
       <UploadDialog key={pending.map((f) => f.name).join("|")} c={c} files={pending} onClose={() => setPending([])} onDone={onUploaded} />
     </div>

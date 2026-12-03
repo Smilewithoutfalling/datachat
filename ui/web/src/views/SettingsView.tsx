@@ -127,7 +127,7 @@ export function SettingsView({ c, onKeyChange, onBack }: { c: Client; onKeyChang
 
           <div className="conn-section">
             <div className="sec-head">
-              <h3>模型连接</h3>
+              <h2>模型连接</h2>
               <span className="aside">同一时间只有一个连接生效</span>
               <button type="button" className="pill-outline" onClick={() => setEdit({ kind: "new" })} disabled={edit?.kind === "new"}>
                 <IconPlus size={12} />新建连接
@@ -161,7 +161,7 @@ export function SettingsView({ c, onKeyChange, onBack }: { c: Client; onKeyChang
           </div>
 
           <form onSubmit={saveTimeout}>
-            <div className="sec-head"><h3>请求</h3></div>
+            <div className="sec-head"><h2>请求</h2></div>
             <label className="inline">
               单次请求超时（秒）
               <span className="ctl">
@@ -187,7 +187,7 @@ export function SettingsView({ c, onKeyChange, onBack }: { c: Client; onKeyChang
           </form>
 
           <form onSubmit={saveMemory} data-testid="memory-form">
-            <div className="sec-head"><h3>会话记忆（实验）</h3></div>
+            <div className="sec-head"><h2>会话记忆（实验）</h2></div>
             <label className="inline">
               追问时带上的上下文
               <span className="ctl">

@@ -248,6 +248,7 @@ export function SessionView({ c, id, datasetName, title: titleProp, keyConfigure
   return (
     <div className="view-root" data-testid="session-view">
       <Topbar
+        heading={title || "未命名会话"}
         title={
           <input
             ref={titleRef}
@@ -279,7 +280,7 @@ export function SessionView({ c, id, datasetName, title: titleProp, keyConfigure
           </>
         }
       />
-      <div className="main" ref={mainRef}>
+      <div className="main" ref={mainRef} tabIndex={0} role="region" aria-label="对话内容">
         {!keyConfigured ? (
           <div key={flash} className={`banner${flash ? " flash" : ""}`} role="status" data-testid="key-banner">
             <IconWarn size={13} />

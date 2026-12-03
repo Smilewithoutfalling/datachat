@@ -16,6 +16,7 @@ import {
 import { IconAlert, IconChevronDown, IconChevronUp, IconDownload, IconPlay, IconRetry, IconSpark, IconWarn, Spinner, StepIcon } from "./icons";
 import { llmErrorText } from "./llmErrorText";
 import { Markdown } from "./Markdown";
+import { menuKeys, useMenuFocus } from "./ui";
 
 const SOURCE: Record<string, string> = { codegen: "生成代码", reviewer: "修正代码", tool_call: "执行代码" };
 
@@ -428,6 +429,9 @@ function ResultActions({ turn, act }: { turn: Turn; act: TurnActions }) {
   const [menu, setMenu] = useState(false);
   const [state, setState] = useState<{ kind: "idle" } | { kind: "busy" } | { kind: "saved"; path: string } | { kind: "failed"; msg: string }>({ kind: "idle" });
   const box = useRef<HTMLSpanElement>(null);
+  const menuBtn = useRef<HTMLButtonElement>(null);
+  const menuBox = useRef<HTMLDivElement>(null);
+  useMenuFocus(menu, menuBox, menuBtn);
   const exportable = canExport(turn) && !!act.onExport;
   useEffect(() => {
     if (!menu) return;
@@ -454,12 +458,13 @@ function ResultActions({ turn, act }: { turn: Turn; act: TurnActions }) {
       <button type="button" disabled={!follow} onClick={() => follow?.(FOLLOW_UPS.metric)} title={FOLLOW_UPS.metric}>换个口径</button>
       <button type="button" disabled={!follow} onClick={() => follow?.(FOLLOW_UPS.chart)} title={FOLLOW_UPS.chart}>补一张图</button>
       <span ref={box} className="export-menu">
-        <button type="button" aria-haspopup="menu" aria-expanded={menu} disabled={!exportable || state.kind === "busy"}
+        <button ref={menuBtn} type="button" aria-haspopup="menu" aria-expanded={menu} disabled={!exportable || state.kind === "busy"}
           title={exportable ? undefined : "这一轮没有执行成功的代码，无法导出"} onClick={() => setMenu(!menu)}>
           <IconDownload size={11} />{state.kind === "busy" ? "导出中" : "导出"}<IconChevronDown size={9} />
         </button>
         {menu ? (
-          <div className="menu" role="menu" style={{ position: "absolute", bottom: "calc(100% + 4px)", left: 0, top: "auto" }}>
+          <div ref={menuBox} className="menu" role="menu" aria-label="导出" onKeyDown={(e) => menuKeys(e, () => setMenu(false))}
+            style={{ position: "absolute", bottom: "calc(100% + 4px)", left: 0, top: "auto" }}>
             {(Object.keys(EXPORT_LABEL) as ExportKind[]).map((k) => (
               <button key={k} type="button" role="menuitem" onClick={() => run(k)}>{EXPORT_LABEL[k]}</button>
             ))}

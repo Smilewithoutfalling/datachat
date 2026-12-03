@@ -81,7 +81,10 @@ export function DatasetView({ c, id, initial, displayName, sessionCount = 0, onL
     <div className="view-root" data-testid="dataset-view">
       <Topbar
         onBack={onBack}
-        title={name}
+        title={name.startsWith(`${detail.name} · `)
+          // 重名时的「 · 时间」后缀是唯一能区分两份数据的信息，窄屏只截文件名、后缀不截（#2xx）
+          ? <h1 className="topbar-title split" title={name}><span className="tt-name">{detail.name}</span><span className="tt-suffix">{name.slice(detail.name.length)}</span></h1>
+          : name}
         sub={sub}
         actions={
           <>
@@ -175,7 +178,7 @@ export function DatasetView({ c, id, initial, displayName, sessionCount = 0, onL
             </div>
             <aside className="ds-col">
               <section className="side-card">
-                <div className="card-head"><h3 className="card-title">来源</h3><span className="count">本地</span></div>
+                <div className="card-head"><h2 className="card-title">来源</h2><span className="count">本地</span></div>
                 <dl style={{ margin: 0 }}>
                   {detail.files.map((f) => (
                     <div className="kv" key={f.filename}>
@@ -190,7 +193,7 @@ export function DatasetView({ c, id, initial, displayName, sessionCount = 0, onL
               </section>
               {current && current.error === undefined ? (
                 <section className="side-card">
-                  <div className="card-head"><h3 className="card-title">字段</h3><span className="count">{current.columns.length} 个</span></div>
+                  <div className="card-head"><h2 className="card-title">字段</h2><span className="count">{current.columns.length} 个</span></div>
                   <ul className="field-list">
                     {current.columns.map((col, i) => (
                       <li key={i}><span className="fname" title={col}>{col}</span><span className="ftype">{current.dtypes[i]}</span></li>

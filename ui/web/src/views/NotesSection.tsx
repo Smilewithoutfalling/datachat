@@ -84,7 +84,7 @@ export function NotesSection({ c, datasetId }: { c: Client; datasetId: string })
   return (
     <section className="side-card notes-card" data-testid="notes-section" aria-label="口径与规则">
       <div className="card-head">
-        <h3 className="card-title">口径与规则</h3>
+        <h2 className="card-title">口径与规则</h2>
         <span className="count">{notes ? `${notes.length} 条` : ""}</span>
       </div>
       <p className="muted small notes-intro">

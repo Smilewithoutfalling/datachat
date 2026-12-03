@@ -1,16 +1,17 @@
 // V2a 的小部件：顶栏、对话框（原生 <dialog> showModal，自带焦点圈和 Esc）、溢出菜单、相对时间。
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { IconChevronLeft, IconClose, IconMore } from "./icons";
 
 /** onBack（V2c §3）：设置页、数据集页标题左侧的「← 返回」；没有可回的地方（首次启动自动进设置）时不传。 */
-export function Topbar({ title, sub, actions, onBack }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; onBack?: () => void }) {
+/** heading：title 不是纯文字（会话页的标题输入框）时，给读屏一个 h1，保证每页有且只有一个 h1。 */
+export function Topbar({ title, sub, actions, onBack, heading }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; onBack?: () => void; heading?: string }) {
   return (
     <header className="topbar">
       {onBack ? (
         <button type="button" className="topbar-back" onClick={onBack}><IconChevronLeft size={12} />返回</button>
       ) : null}
       <div className="topbar-text">
-        {typeof title === "string" ? <h1 className="topbar-title">{title}</h1> : title}
+        {typeof title === "string" ? <h1 className="topbar-title">{title}</h1> : <>{heading ? <h1 className="sr-only">{heading}</h1> : null}{title}</>}
         {sub ? <div className="topbar-sub" data-testid="topbar-sub">{sub}</div> : null}
       </div>
       {actions ? <div className="topbar-actions">{actions}</div> : null}
@@ -45,6 +46,33 @@ export function Dialog({ open, onClose, label, children }: { open: boolean; onCl
   );
 }
 
+/** role=menu 的键盘约定（WAI-ARIA APG 菜单按钮）：上下键循环、Home/End 到首尾、Tab 关闭。挂在 role=menu 的容器上。 */
+export function menuKeys(e: ReactKeyboardEvent<HTMLElement>, close: () => void) {
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')];
+  if (!items.length) return;
+  const i = items.indexOf(document.activeElement as HTMLElement);
+  const go = (n: number) => (e.preventDefault(), items[(n + items.length) % items.length].focus());
+  if (e.key === "ArrowDown") go(i + 1);
+  else if (e.key === "ArrowUp") go(i < 0 ? items.length - 1 : i - 1);
+  else if (e.key === "Home") go(0);
+  else if (e.key === "End") go(items.length - 1);
+  else if (e.key === "Tab") close();
+}
+
+/** 打开时焦点进第一项；关上时焦点若掉到了 body（Esc、选完一项），还给触发按钮。点了别处就不抢焦点。 */
+export function useMenuFocus(open: boolean, menu: RefObject<HTMLElement | null>, trigger: RefObject<HTMLElement | null>) {
+  const was = useRef(false);
+  useEffect(() => {
+    if (open) {
+      menu.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+      was.current = true;
+    } else if (was.current) {
+      was.current = false;
+      if (!document.activeElement || document.activeElement === document.body) trigger.current?.focus();
+    }
+  }, [open, menu, trigger]);
+}
+
 /** ··· 菜单：点外面或 Esc 关闭。items 的 danger 项用 --danger。 */
 export function MoreMenu({ label, items, className, align = "right" }: {
   label: string;
@@ -55,6 +83,9 @@ export function MoreMenu({ label, items, className, align = "right" }: {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const box = useRef<HTMLSpanElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useMenuFocus(open, menu, btn);
   // 验收 P0-5：菜单用 fixed 定位，按触发按钮的位置算，再夹在视口里（左右各留 8px），不会溢出到屏幕外
   const place = (btn: HTMLElement) => {
     const r = btn.getBoundingClientRect();
@@ -77,7 +108,7 @@ export function MoreMenu({ label, items, className, align = "right" }: {
   }, [open]);
   return (
     <span ref={box} style={{ position: "relative", display: "inline-flex" }}>
-      <button type="button" className={`icon ${className ?? ""}`} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open}
+      <button ref={btn} type="button" className={`icon ${className ?? ""}`} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open}
         onClick={(e) => {
           e.stopPropagation();
           if (!open) place(e.currentTarget);
@@ -86,7 +117,7 @@ export function MoreMenu({ label, items, className, align = "right" }: {
         <IconMore />
       </button>
       {open ? (
-        <div className="menu" role="menu" style={{ top: pos.top, left: pos.left }}>
+        <div ref={menu} className="menu" role="menu" aria-label={label} style={{ top: pos.top, left: pos.left }} onKeyDown={(e) => menuKeys(e, () => setOpen(false))}>
           {items.map((it) => (
             <button key={it.label} type="button" role="menuitem" className={it.danger ? "danger-item" : undefined}
               onClick={() => (setOpen(false), it.onClick())}>
