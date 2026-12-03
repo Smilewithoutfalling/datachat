@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Client } from "../client";
 import type { PreviewTable as T, PreviewTableOk } from "../types";
 import { IconMore } from "./icons";
@@ -117,6 +117,16 @@ export function PreviewTable({ table, server, onViewNote }: { table: T; server?:
   const [sort, setSort] = useState<Sort>(null);
   const [filters, setFilters] = useState<Record<number, Set<string>>>({});
   const [menu, setMenu] = useState<{ col: number; rect: DOMRect; data: Counts | null; error?: string } | null>(null);
+  // #216 第 1 条：表头的「列操作」按钮用 roving tabindex——Tab 只停一个，左右键 / Home / End 在列之间移动。宽表不再要按几十次 Tab 才进表格。
+  const [tabCol, setTabCol] = useState(0);
+  const headKeys = (e: ReactKeyboardEvent<HTMLButtonElement>, i: number) => {
+    const n = "columns" in table ? table.columns.length : 0;
+    const to = e.key === "ArrowRight" ? Math.min(i + 1, n - 1) : e.key === "ArrowLeft" ? Math.max(i - 1, 0) : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    setTabCol(to);
+    e.currentTarget.closest("tr")?.querySelectorAll<HTMLButtonElement>(".col-more")[to]?.focus();
+  };
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -204,7 +214,8 @@ export function PreviewTable({ table, server, onViewNote }: { table: T; server?:
                       <span className="col-name" title={c}>{c}</span>
                       {sort?.col === i ? <span className="col-flag">{sort.dir === "asc" ? "↑" : "↓"}</span> : null}
                       {filters[i] ? <span className="col-flag" title="已筛选">⏷</span> : null}
-                      <button type="button" className="icon col-more" aria-label={`${c} 列操作`} title="列操作" aria-expanded={menu?.col === i}
+                      <button type="button" className="icon col-more" aria-label={`${c} 列操作`} title="列操作（左右键切换列）" aria-expanded={menu?.col === i}
+                        tabIndex={i === Math.min(tabCol, table.columns.length - 1) ? 0 : -1} onKeyDown={(e) => headKeys(e, i)} onFocus={() => setTabCol(i)}
                         onClick={(e) => openMenu(i, e.currentTarget.getBoundingClientRect())}>
                         <IconMore size={14} />
                       </button>

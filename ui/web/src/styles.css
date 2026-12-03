@@ -21,7 +21,7 @@
   --bg: #FFFFFF;
   --panel: #FFFFFF;
   --fg: #1D1D1F;
-  --muted: #6E6E73; /* #2xx：#7A7A7A 白底 4.29、#F5F5F7 上 3.94，不到 AA 4.5；与 --aux 同值 */
+  --muted: #6E6E73; /* #215：#7A7A7A 白底 4.29、#F5F5F7 上 3.94，不到 AA 4.5；与 --aux 同值 */
   /* #213：次要文字（底注、提示、元信息、占位符）。白底 5.07:1、#F5F5F7 上 4.66:1，与 genie.css 的 --g-aux 同值；原 #A0A0A5 白底只有 2.6:1。 */
   --aux: #6E6E73;
   /* #213：不可操作控件的文字（WCAG 1.4.3 对 inactive component 豁免），浅灰本身表达「不可用」，只用于禁用态。 */
@@ -666,7 +666,10 @@ select:disabled option, option:disabled { color: var(--disabled-fg); }
 .ds-stats { display: flex; flex-direction: column; gap: 2px; padding: 0 10px; margin: 0; }
 .ds-actions { display: flex; gap: 12px; padding: 6px 10px 0; font-size: var(--fs-aux); }
 
-/* #2xx 键盘与点击目标 */
+/* #215 键盘与点击目标 */
 .link.toggle, .acard-foot .regen, .link.g-more { min-height: 24px; display: inline-flex; align-items: center; }
 .check input[type="checkbox"] { width: 16px; height: 16px; }
 .main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* #216：思考中的三个点在「减少动态效果」下不跳动 */
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }

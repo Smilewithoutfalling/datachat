@@ -82,7 +82,7 @@ export function DatasetView({ c, id, initial, displayName, sessionCount = 0, onL
       <Topbar
         onBack={onBack}
         title={name.startsWith(`${detail.name} · `)
-          // 重名时的「 · 时间」后缀是唯一能区分两份数据的信息，窄屏只截文件名、后缀不截（#2xx）
+          // 重名时的「 · 时间」后缀是唯一能区分两份数据的信息，窄屏只截文件名、后缀不截（#215）
           ? <h1 className="topbar-title split" title={name}><span className="tt-name">{detail.name}</span><span className="tt-suffix">{name.slice(detail.name.length)}</span></h1>
           : name}
         sub={sub}
