@@ -1,4 +1,4 @@
-// #216：宽表表头 roving tabindex；首页默认数据集选最近用过的；会话输入框 Enter 发送（与首页一致）。
+// #216：宽表表头 roving tabindex；首页默认数据集选最近动过的；会话输入框 Enter 发送（与首页一致）。
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { Api } from "../api";
@@ -30,7 +30,7 @@ test("表头列操作按钮只有一个在 Tab 序列里，左右键 / Home / En
 });
 
 const KEY = { configured: true, source: "keyring" } as KeyStatus;
-const ds = (id: string, name: string) => ({ id, name, created_at: "t", files: [{ filename: name, size: 1, sha256: id }] });
+const ds = (id: string, name: string, created_at = "2026-12-01T00:00:00Z") => ({ id, name, created_at, files: [{ filename: name, size: 1, sha256: id }] });
 
 function home(sessions: unknown[]) {
   const be = fakeBackend({
@@ -41,17 +41,17 @@ function home(sessions: unknown[]) {
   render(<Shell c={client(new Api("t", be.fetchImpl))} initialKey={KEY} desktop={false} />);
   return be;
 }
-const sess = (id: string, dsId: string) => ({ id, dataset_id: dsId, agent: "workflow", title: id, created_at: "t", updated_at: "t" });
+const sess = (id: string, dsId: string, updated_at = "2026-12-02T00:00:00Z") => ({ id, dataset_id: dsId, agent: "workflow", title: id, created_at: "t", updated_at });
 
-test("首页默认数据集：选最近一次对话用过的（列表已按更新时间倒序），不为此读任何文件", async () => {
+test("首页默认数据集：最近一次对话比最新上传更晚时选对话用的那份（列表已按更新时间倒序），不为此读任何文件", async () => {
   const be = home([sess("s2", "ok"), sess("s1", "old")]);
   const pick = within(await screen.findByTestId("genie-home")).getByRole("combobox", { name: "数据集" }) as HTMLSelectElement;
   await waitFor(() => expect(pick.value).toBe("ok"));
   expect(be.calls.some((c) => c.path.startsWith("/datasets/"))).toBe(false);
 });
 
-test("首页默认数据集：没有对话时选最新上传的", async () => {
-  home([]);
+test("首页默认数据集：没有对话、或最新上传比最近对话更晚时选最新上传的", async () => {
+  home([sess("s1", "ok", "2026-11-30T00:00:00Z")]);
   const pick = within(await screen.findByTestId("genie-home")).getByRole("combobox", { name: "数据集" }) as HTMLSelectElement;
   await waitFor(() => expect(pick.value).toBe("bad"));
 });
