@@ -12309,3 +12309,6 @@ S 11-25 授权小问题自定，按此口径执行。
 - 测试：pytest `test_diagnostics.py` 7 条；vitest `f227.test.tsx` 14 条；connections / views / dataset-notes 里设置相关用例按新结构迁移（注明「#227 期望变了」）；e2e f1 / f4-connections / f4-dark 迁移，f4-dark 五个分区各量一次对比度（含字段报错和保存条）并截图；NVDA CI 加一条（切到「关于与诊断」念分区名、保存后念「设置已保存」）。
 - 变异：保存条的改动判断改成恒为真 → f227 6 条红；`redact` 直接返回原行 → `test_redaction` 红。
 
+- 首轮 CI（bb7bb49）tests 红两条：f1 的 `getByText('设置已保存。')` 同时命中顶栏徽标和常驻 status（改断言 `settings-live`）；f4-dark 量到蓝点里的读屏说明（sr-only 放在 7px 色点内，背景被算成蓝色）——说明移到色点旁边、色点 `aria-hidden`。
+- 结果（PR #228，head 2fcdb9e）：tests run 47280667529 绿（vitest 1069 passed；e2e 61 passed，含 f1 / f4-connections / f4-dark）；screenreader run 47280667596 3 passed，NVDA 念「模型连接 1 个连接, tab, selected, 1 of 5」「关于与诊断, tab, selected, 5 of 5」「设置已保存」「单次请求超时(秒), spin button, editable, 5–600 秒,对所有连接生效」。朗读记录在工件 `screenreader-results/sr-log/nvda-settings-*.txt`。
+- 局限：本机 Playwright 起 webServer 超时（30 s），e2e 只在 CI 跑过；深色各分区截图只在 CI 工件（`dark-settings-*.png`），未人工核看。
