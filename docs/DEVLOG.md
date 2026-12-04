@@ -12248,7 +12248,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - 局限：没有用真实读屏软件（NVDA / VoiceOver）试听，可访问树只能说明「读得到什么」，不能说明实际朗读顺序和打断行为。
 - 测试：新增 `errstate.test.tsx` 3 条（网络失败中文说法 + AbortError 不改写、问题放回输入框、开始 / 结束播报）。
 
-## [259] 2026-12-03 深色模式；设置页标签列加宽（#220）· commit <待提交>
+## [259] 2026-12-03 深色模式；设置页标签列加宽（#220）· commit 4cfe624（PR #222）
 
 - 回填：[258] = 432faa1（PR #221）。
 
@@ -12263,3 +12263,19 @@ S 11-25 授权小问题自定，按此口径执行。
 - 体检：深色下 7 屏跑 axe，首轮 3 屏有对比度问题（列类型徽标半透明白底 1.16–1.71、「已完成」徽标 3.73、标记浮层标题 2.35），修后见下面 e2e。
 - 测试：`appearance.test.ts` 2 条；e2e `f4-dark.spec.ts`（fake）：系统深色 → `data-theme=dark`、根背景 #161618；首页、数据集、会话（带图）、设置四屏逐个算可见文字对比度（普通字 ≥ 4.5、大字 ≥ 3；禁用控件、画布、半透明的标记浮层除外），全部达标；设置里切浅色立即生效、刷新后保持。变异：把深色 `--muted` 改成 #4A4A4F，这条 e2e 红（返回按钮、副标题等 1.89–2.05），改回即绿。项目没引 axe（许可证闸门 #150），对比度在 spec 里自己算。
 - 局限：标记浮层是半透明压在图上，背景量不准，只看了截图；Flint 字段编辑面板没有单独截深色图。
+
+## [260] 2026-12-04 真实 NVDA 读屏进 CI（#223）· commit <待提交>
+
+- 回填：[259] = 4cfe624（PR #222）。
+
+- 来由：#219 的局限「没有用真实读屏软件试听」。S 2026-12-04 08:38（北京）同意接入 Guidepup，前端剩余任务完整交付、方案我定。
+- 做法：新 workflow `screenreader.yml`（`windows-2025`）：`@guidepup/setup setup --ci` 准备机器、`install` 下载便携 NVDA；`@guidepup/playwright` 的 `nvdaTest` 起 NVDA 和有头 Chromium；后端用 fake_llm。`ui/web/sr/nvda.spec.ts` 只看 NVDA 的朗读记录（spokenPhraseLog），不看 DOM：
+  1. `slow-3s` 场景提问 → 念出「正在分析」，结束念出「分析完成」。
+  2. `fail-500` 场景 → 念出「分析失败」。
+  朗读记录落工件 `screenreader-results/sr-log/nvda-*.txt`。
+- 依赖：`@guidepup/guidepup@0.40.0`、`@guidepup/playwright@0.21.0`（MIT）只进 devDependencies，不进运行时和安装包，NOTICES 不变。
+- 触发：PR / master push 改到 `ui/web/**`、`app/server/**`；可手动。retries 2（Guidepup 官方示例同；NVDA 抢焦点偶发失败）。
+- 踩坑：Guidepup 的 `spokenPhraseLog` 只记「命令窗口」里的朗读（发键后到 1 s 无新朗读为止），页面自己触发的 live region 落在窗口外。前两轮 CI（`capture` 默认 / `true`）都只记到页面标题「datachat」。改为在 `EventEmitter.prototype.emit` 上旁听 Guidepup NVDA 客户端的 `speak` 事件（NVDA 插件推来的每一句），只在测试进程里生效。
+- 结果（PR #225，head 91d0a9f，screenreader run 47244634860，2 passed，37.0 s）：成功路径 NVDA 依次念「datachat」「正在分析」「提问, edit, multi line, 分析进行中...」「停止, button」「分析完成」；失败路径念「正在分析」…「分析失败」「alert, 模型服务出错了 通常是临时的,可以重试。(编号 …)」「技术详情, button, collapsed」「重试, button」。全文在工件 `screenreader-results/sr-log/`。
+- 变异：去掉 `sr-announce` 的 `role=status`（临时提交 bf82324，已从分支移除）→ screenreader run 47246765901 两条都红（「NVDA 没念出『正在分析』」「没念出『分析失败』」）；恢复后 91d0a9f 绿。
+- 顺带听到：runner 的 NVDA 没有中文语音（念到中文时报 "Chinese (Simplified) (not supported)"），不影响断言——记录的是 NVDA 要念的文字；用户机器装了中文语音即可正常朗读。上传对话框的「数据集名称」后面念出一个对象替换符（￼），是输入框的占位，不影响使用，未改。
