@@ -40,6 +40,9 @@ function keep(name: string, log: string[]) {
   console.log(`NVDA 朗读记录（${name}）：\n${log.join("\n")}`);
 }
 
+// capture 默认 "initial" 只记命令之后紧跟的朗读；live region 是页面自己触发的播报，要 true 才记得到（首轮 CI 只记到页面标题）
+test.use({ nvdaStartOptions: { capture: true } });
+
 test.describe("NVDA", () => {
   test("提问后念出「正在分析」，结束念出「分析完成」", async ({ page, nvda }) => {
     await useScenario(page, "slow-3s");
