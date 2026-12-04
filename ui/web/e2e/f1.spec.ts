@@ -23,7 +23,8 @@ test("设置超时 → 上传 → 预览按文本渲染 → 建会话改名 → 
   await page.getByLabel("单次请求超时（秒）").fill("90");
   await page.getByLabel("单次代码执行超时（秒）").fill("45");   // N8（#210）
   await page.getByRole("button", { name: "保存设置" }).click();
-  await expect(page.getByText("设置已保存。")).toBeVisible();
+  await expect(page.getByTestId("settings-live")).toHaveText("设置已保存。");   // #227：读屏用的常驻 status（顶栏徽标同字，只给眼睛看）
+  await expect(page.locator(".topbar .badge.success")).toHaveText("设置已保存。");
 
   // 上传（含注入串的 CSV + 字典）
   await page.getByLabel("选择 CSV 文件").setInputFiles([

@@ -219,7 +219,7 @@ export function SettingsView({ c, onKeyChange, onBack }: { c: Client; onKeyChang
                   onClick={() => setSection(s.id)} onKeyDown={onTabKey}>
                   <span>{s.label}</span>
                   {s.id === "conn" ? <span className="cnt" aria-label={`${items.length} 个连接`}>{items.length}</span> : null}
-                  {dirty[s.id] ? <span className="nav-dot" data-testid={`dirty-${s.id}`}><span className="sr-only">（有未保存的改动）</span></span> : null}
+                  {dirty[s.id] ? <><span className="nav-dot" aria-hidden="true" /><span className="sr-only" data-testid={`dirty-${s.id}`}>（有未保存的改动）</span></> : null}
                 </button>
               ))}
             </div>
