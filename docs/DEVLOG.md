@@ -12313,7 +12313,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - 结果（PR #228，head 2fcdb9e）：tests run 47280667529 绿（vitest 1069 passed；e2e 61 passed，含 f1 / f4-connections / f4-dark）；screenreader run 47280667596 3 passed，NVDA 念「模型连接 1 个连接, tab, selected, 1 of 5」「关于与诊断, tab, selected, 5 of 5」「设置已保存」「单次请求超时(秒), spin button, editable, 5–600 秒,对所有连接生效」。朗读记录在工件 `screenreader-results/sr-log/nvda-settings-*.txt`。
 - 局限：本机 Playwright 起 webServer 超时（30 s），e2e 只在 CI 跑过；深色各分区截图只在 CI 工件（`dark-settings-*.png`），未人工核看。
 
-## [263] 2026-12-04 设置页保存条贴底（#227 跟进）· commit <待提交>
+## [263] 2026-12-04 设置页保存条贴底（#227 跟进）· commit 9bd0fa3（PR #229）
 
 - 回填：[262] = 6e72ca1（PR #228）。
 
@@ -12321,3 +12321,10 @@ S 11-25 授权小问题自定，按此口径执行。
 - 做法：设置页网格加第二行放保存条（`grid-template-rows: 1fr auto`，整页 `min-height: calc(100vh - 120px)`），保存条 `align-self: end` 仍保留 sticky；≤ 1024 单列时放第三行。
 - 测试：e2e f1 改完两个超时后断言保存条底边离窗口底 ≤ 48 px（贴底时实测 40 = 内容区下边距 24 + sticky 16）。首轮写成 < 40，CI 读数正好 40，红一次。
 
+## [264] 2026-12-04 版本号 0.1.4，发正式版（#230）· commit <待提交>
+
+- 回填：[263] = 9bd0fa3（PR #229）。
+
+- 来由：S 2026-12-04 15:52（北京）前端已改完，11-28 起暂缓的正式发版恢复；15:56 同意发 0.1.4。v0.1.3 之后 master 合入 29 个提交（U7 全套、N8、无障碍、深色模式、读屏 CI、设置页重排 + 关于与诊断）。
+- 做法：只改 `desktop/src-tauri/tauri.conf.json` 的 version 0.1.3 → 0.1.4（与 #171、#182 相同）。合并后从 master 跑 release.yml（正式版，含 licenses 闸门），再跑 update-e2e（old=v0.1.3，new=v0.1.4，endpoint=default）。
+- 不跑内网回归：v0.1.3 以来 app/ 只改了诊断接口、exec_timeout 透传、会话导出，分析链路未动，默认超时仍 20 秒。P14 仍挂账，不进本版。
