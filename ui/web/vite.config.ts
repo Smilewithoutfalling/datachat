@@ -23,6 +23,8 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     include: ["src/**/*.test.{ts,tsx}"],
+    // #224：读坏的数据集记在 localStorage；同一文件里前一条测试读坏的数据集不能串到下一条
+    setupFiles: ["src/test-setup.ts"],
     // U1：typeScale.test.ts 用 ?raw 读 styles.css 原文；vitest 默认不处理 CSS（?raw 也读成空串），只放开这一个文件
     css: { include: [/styles\.css/] },
   },
