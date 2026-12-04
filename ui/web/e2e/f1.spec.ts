@@ -22,6 +22,9 @@ test("设置超时 → 上传 → 预览按文本渲染 → 建会话改名 → 
   await page.getByRole("tab", { name: /^请求与执行/ }).click();
   await page.getByLabel("单次请求超时（秒）").fill("90");
   await page.getByLabel("单次代码执行超时（秒）").fill("45");   // N8（#210）
+  // #227 跟进：内容很短时保存条也贴在窗口底部（不是紧跟在表单下面）
+  const bar = await page.getByTestId("save-bar").boundingBox();
+  expect(page.viewportSize()!.height - (bar!.y + bar!.height)).toBeLessThanOrEqual(48);   // 贴底时 = 内容区下边距 24 + sticky 16；修之前在 1440×900 截图里离底约 490
   await page.getByRole("button", { name: "保存设置" }).click();
   await expect(page.getByTestId("settings-live")).toHaveText("设置已保存。");   // #227：读屏用的常驻 status（顶栏徽标同字，只给眼睛看）
   await expect(page.locator(".topbar .badge.success")).toHaveText("设置已保存。");

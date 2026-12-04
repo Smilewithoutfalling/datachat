@@ -12312,3 +12312,12 @@ S 11-25 授权小问题自定，按此口径执行。
 - 首轮 CI（bb7bb49）tests 红两条：f1 的 `getByText('设置已保存。')` 同时命中顶栏徽标和常驻 status（改断言 `settings-live`）；f4-dark 量到蓝点里的读屏说明（sr-only 放在 7px 色点内，背景被算成蓝色）——说明移到色点旁边、色点 `aria-hidden`。
 - 结果（PR #228，head 2fcdb9e）：tests run 47280667529 绿（vitest 1069 passed；e2e 61 passed，含 f1 / f4-connections / f4-dark）；screenreader run 47280667596 3 passed，NVDA 念「模型连接 1 个连接, tab, selected, 1 of 5」「关于与诊断, tab, selected, 5 of 5」「设置已保存」「单次请求超时(秒), spin button, editable, 5–600 秒,对所有连接生效」。朗读记录在工件 `screenreader-results/sr-log/nvda-settings-*.txt`。
 - 局限：本机 Playwright 起 webServer 超时（30 s），e2e 只在 CI 跑过；深色各分区截图只在 CI 工件（`dark-settings-*.png`），未人工核看。
+
+## [263] 2026-12-04 设置页保存条贴底（#227 跟进）· commit <待提交>
+
+- 回填：[262] = 6e72ca1（PR #228）。
+
+- 来由：合并后用真实页面截图核看（1440×900，浏览器模式、fake_llm），「请求与执行」一节内容短，保存条紧跟在表单下面、浮在页面中间，不像示意图那样贴底。sticky 只在内容比窗口高时生效。
+- 做法：设置页网格加第二行放保存条（`grid-template-rows: 1fr auto`，整页 `min-height: calc(100vh - 120px)`），保存条 `align-self: end` 仍保留 sticky；≤ 1024 单列时放第三行。
+- 测试：e2e f1 改完两个超时后断言保存条底边离窗口底 ≤ 48 px（贴底时实测 40 = 内容区下边距 24 + sticky 16）。首轮写成 < 40，CI 读数正好 40，红一次。
+

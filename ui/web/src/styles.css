@@ -831,7 +831,9 @@ button.verify.unverified:hover:not(:disabled) { background: var(--warn-bg); }
 .settings .check { display: flex; align-items: center; gap: 6px; font-size: var(--fs-aux); }
 .settings .check input { height: auto; }
 /* #227 设置页整页重排：左分区导航 + 右侧单区；连接列表 + 详情；统一保存条 */
-.settings.settings-split { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 28px; align-items: start; padding-bottom: 72px; }
+/* 保存条放第二行、贴底：内容短时也在窗口底部（sticky 只在内容比窗口高时才生效，所以给整页一个最小高度）。120px ≈ 顶栏 + 上下边距 */
+.settings.settings-split { display: grid; grid-template-columns: 184px minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 28px; align-items: start;
+  min-height: calc(100vh - 120px); }
 .set-nav { position: sticky; top: 0; }
 .set-nav [role="tablist"] { display: flex; flex-direction: column; gap: 2px; }
 .set-nav [role="tab"] { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: none; border-radius: 8px; background: none;
@@ -885,7 +887,7 @@ button.verify.unverified:hover:not(:disabled) { background: var(--warn-bg); }
 .settings .aux { color: var(--aux); }
 .settings .log-view { margin: 0; max-height: 320px; overflow: auto; padding: 12px 14px; border-radius: 10px; background: var(--c-1d1d1f); color: var(--c-f5f5f7);
   font-family: "JetBrains Mono", Consolas, monospace; font-size: var(--fs-aux); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
-.save-bar { position: sticky; bottom: 16px; grid-column: 2; justify-self: center; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 18px;
+.save-bar { position: sticky; bottom: 16px; grid-column: 2; grid-row: 2; align-self: end; justify-self: center; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 18px;
   border-radius: 12px; background: var(--c-1d1d1f); color: var(--c-f5f5f7); font-size: var(--fs-aux); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
 .save-bar button { height: 32px; font-size: var(--fs-aux); background: transparent; color: var(--c-f5f5f7); border-color: var(--c-48484a); }
 .save-bar button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
@@ -893,7 +895,8 @@ button.verify.unverified:hover:not(:disabled) { background: var(--warn-bg); }
   .settings.settings-split { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .set-nav { position: static; }
   .set-nav [role="tablist"] { flex-direction: row; flex-wrap: wrap; }
-  .save-bar { grid-column: 1; }
+  .settings.settings-split { grid-template-rows: auto 1fr auto; }
+  .save-bar { grid-column: 1; grid-row: 3; }
   .settings .conn-split { grid-template-columns: minmax(0, 1fr); }
   .settings .conn-split .conn-list { border-right: none; border-bottom: 1px solid var(--line); }
 }
