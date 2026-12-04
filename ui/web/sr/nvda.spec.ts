@@ -29,7 +29,8 @@ async function heard(nvda: { spokenPhraseLog(): Promise<string[]> }, want: strin
   while (Date.now() < end) {
     log = [...speech];
     if (log.some((p) => p.includes(want))) return log;
-    if ((await nvda.spokenPhraseLog()).some((p) => p.includes(want))) return log;
+    const said = await nvda.spokenPhraseLog();
+    if (said.some((p) => p.includes(want))) return [...log, "—— spokenPhraseLog ——", ...said]; // #227：命中的是命令窗口里的朗读，也落盘
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`NVDA 没念出「${want}」。实际朗读记录：\n${log.join("\n")}`);
