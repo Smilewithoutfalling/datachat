@@ -12275,3 +12275,7 @@ S 11-25 授权小问题自定，按此口径执行。
   朗读记录落工件 `screenreader-results/sr-log/nvda-*.txt`。
 - 依赖：`@guidepup/guidepup@0.40.0`、`@guidepup/playwright@0.21.0`（MIT）只进 devDependencies，不进运行时和安装包，NOTICES 不变。
 - 触发：PR / master push 改到 `ui/web/**`、`app/server/**`；可手动。retries 2（Guidepup 官方示例同；NVDA 抢焦点偶发失败）。
+- 踩坑：Guidepup 的 `spokenPhraseLog` 只记「命令窗口」里的朗读（发键后到 1 s 无新朗读为止），页面自己触发的 live region 落在窗口外。前两轮 CI（`capture` 默认 / `true`）都只记到页面标题「datachat」。改为在 `EventEmitter.prototype.emit` 上旁听 Guidepup NVDA 客户端的 `speak` 事件（NVDA 插件推来的每一句），只在测试进程里生效。
+- 结果（PR #225，head 91d0a9f，screenreader run 47244634860，2 passed，37.0 s）：成功路径 NVDA 依次念「datachat」「正在分析」「提问, edit, multi line, 分析进行中...」「停止, button」「分析完成」；失败路径念「正在分析」…「分析失败」「alert, 模型服务出错了 通常是临时的,可以重试。(编号 …)」「技术详情, button, collapsed」「重试, button」。全文在工件 `screenreader-results/sr-log/`。
+- 变异：去掉 `sr-announce` 的 `role=status`（临时提交 bf82324，已从分支移除）→ screenreader run 47246765901 两条都红（「NVDA 没念出『正在分析』」「没念出『分析失败』」）；恢复后 91d0a9f 绿。
+- 顺带听到：runner 的 NVDA 没有中文语音（念到中文时报 "Chinese (Simplified) (not supported)"），不影响断言——记录的是 NVDA 要念的文字；用户机器装了中文语音即可正常朗读。上传对话框的「数据集名称」后面念出一个对象替换符（￼），是输入框的占位，不影响使用，未改。
