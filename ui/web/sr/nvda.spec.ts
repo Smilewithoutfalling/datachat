@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { nvdaTest as test } from "@guidepup/playwright";
@@ -26,8 +27,9 @@ async function heard(nvda: { spokenPhraseLog(): Promise<string[]> }, want: strin
   const end = Date.now() + ms;
   let log: string[] = [];
   while (Date.now() < end) {
-    log = await nvda.spokenPhraseLog();
+    log = [...speech];
     if (log.some((p) => p.includes(want))) return log;
+    if ((await nvda.spokenPhraseLog()).some((p) => p.includes(want))) return log;
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`NVDA 没念出「${want}」。实际朗读记录：\n${log.join("\n")}`);
@@ -40,8 +42,16 @@ function keep(name: string, log: string[]) {
   console.log(`NVDA 朗读记录（${name}）：\n${log.join("\n")}`);
 }
 
-// capture 默认 "initial" 只记命令之后紧跟的朗读；live region 是页面自己触发的播报，要 true 才记得到（首轮 CI 只记到页面标题）
-test.use({ nvdaStartOptions: { capture: true } });
+// Guidepup 的 spokenPhraseLog 只记「命令窗口」里的朗读（发键 → 停 1 s 无新朗读为止）；live region 是页面自己触发的，
+// 分析结束那句来得晚，落在任何命令窗口之外，前两轮 CI 只记到页面标题。Guidepup 的 NVDA 客户端（EventEmitter）对 NVDA
+// 插件推来的每一句都 emit("speak", 文本)，这里在 emit 上挂个旁听，拿到 NVDA 实际念出的全部句子。只在本测试进程里生效。
+const speech: string[] = [];
+const emit = EventEmitter.prototype.emit;
+EventEmitter.prototype.emit = function (this: EventEmitter, name: string | symbol, ...args: unknown[]) {
+  if (name === "speak" && typeof args[0] === "string") speech.push(args[0]);
+  return emit.call(this, name, ...args);
+} as typeof emit;
+test.beforeEach(() => void (speech.length = 0));
 
 test.describe("NVDA", () => {
   test("提问后念出「正在分析」，结束念出「分析完成」", async ({ page, nvda }) => {
