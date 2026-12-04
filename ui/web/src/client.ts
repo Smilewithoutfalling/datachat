@@ -6,7 +6,8 @@ import { decodeTitleHeader } from "./titles";
 import type { Ev } from "./turn";
 import type { FlintSnapshot } from "./charts/flintRegistry";
 import type {
-  Agent, Catalog, Connection, ConnectionIn, Connections, ConnectionTest, ConnKey, Dataset, DatasetDetail, DatasetNote, KeyStatus,
+  Agent, Catalog, Connection, ConnectionIn, Connections, ConnectionTest, ConnKey, Dataset, DatasetDetail, DatasetNote, Diagnostics,
+  DiagnosticsLog, KeyStatus,
   ModelList, NoteImport, NoteIn, PreviewTableOk, Rating, Session, SessionDetail, Settings, SettingsTest,
 } from "./types";
 
@@ -136,6 +137,8 @@ export function client(api: Api) {
     testConnection: (id: string) => api.json<ConnectionTest>(`/connections/${encodeURIComponent(id)}/test`, { method: "POST" }),
     connectionModels: (id: string) => api.json<ModelList>(`/connections/${encodeURIComponent(id)}/models`),
     /** 桌面壳查到的新版本（#149）；没有时 available 为 null。浏览器模式不调用。 */
+    diagnostics: () => api.json<Diagnostics>("/diagnostics"),
+    diagnosticsLog: (lines = 200) => api.json<DiagnosticsLog>(`/diagnostics/log?lines=${lines}`),
     desktopUpdate: () => api.json<{ available: { version: string; notes: string } | null }>("/desktop/update"),
     /** 桌面模式导出 PNG（阶段 6 收尾）：后端写进「下载」文件夹，返回完整路径。浏览器模式后端 404，前端也不会调用。 */
     savePng: async (dataUrl: string, filename: string) =>

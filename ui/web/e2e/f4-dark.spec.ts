@@ -81,8 +81,17 @@ test("系统深色：<html data-theme=dark>，首页 / 数据集 / 会话 / 设�
 
   await page.getByRole("button", { name: "设置" }).click();
   await page.getByTestId("settings-view").waitFor();
-  expect(await lowContrast(page)).toEqual([]);
-  await page.getByLabel("界面颜色").selectOption("light");
+  // #227：设置页分成五个分区，每个分区都量一遍（关于与诊断里有日志区，等它读完）
+  for (const name of ["模型连接", "请求与执行", "会话记忆", "外观", "关于与诊断"]) {
+    await page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
+    if (name === "关于与诊断") await expect(page.getByTestId("log-view").or(page.getByTestId("log-empty"))).toBeVisible();
+    if (name === "请求与执行") await page.getByLabel("单次请求超时（秒）").fill("1");    // 字段内报错 + 保存条也要量
+    expect(await lowContrast(page), name).toEqual([]);
+    if (name === "请求与执行") await page.getByRole("button", { name: "放弃改动" }).click();
+    await page.screenshot({ path: test.info().outputPath(`dark-settings-${name}.png`) });
+  }
+  await page.getByRole("tab", { name: /^外观/ }).click();
+  await page.getByRole("radiogroup", { name: "界面颜色" }).getByText("浅色", { exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe("rgb(255, 255, 255)");
   await page.reload();

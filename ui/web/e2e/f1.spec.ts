@@ -16,7 +16,10 @@ test("设置超时 → 上传 → 预览按文本渲染 → 建会话改名 → 
 
   // 没有 Key → 先进设置页
   await expect(page.getByTestId("settings-view")).toBeVisible();
-  await expect(page.getByTestId("key-status")).toHaveText("未设置");
+  // #227 期望变了：引导时详情区是新建表单，「环境变量」在左侧列表；超时在「请求与执行」分区，保存走保存条
+  await expect(page.getByTestId("onboarding")).toBeVisible();
+  await expect(page.getByTestId("conn-item").first()).toContainText("环境变量");
+  await page.getByRole("tab", { name: /^请求与执行/ }).click();
   await page.getByLabel("单次请求超时（秒）").fill("90");
   await page.getByLabel("单次代码执行超时（秒）").fill("45");   // N8（#210）
   await page.getByRole("button", { name: "保存设置" }).click();
@@ -52,6 +55,7 @@ test("设置超时 → 上传 → 预览按文本渲染 → 建会话改名 → 
   await page.getByRole("navigation", { name: "会话" }).getByRole("button", { name: /看看水果/ }).click();
   await expect(page.getByTestId("session-view").getByLabel("会话标题")).toHaveValue("看看水果");
   await page.getByRole("button", { name: /^设置/ }).click();
+  await page.getByRole("tab", { name: /^请求与执行/ }).click();
   await expect(page.getByLabel("单次请求超时（秒）")).toHaveValue("90");
   await expect(page.getByLabel("单次代码执行超时（秒）")).toHaveValue("45");
 
