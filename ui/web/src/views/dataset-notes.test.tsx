@@ -169,18 +169,21 @@ test("设置：记忆三选一含「开启（完整）」，改写复选框随�
   render(<Shell c={client(new Api("t", be.fetchImpl))} initialKey={{ configured: true, source: "keyring" }} />);
   fireEvent.click(await screen.findByRole("button", { name: "设置" }));
   const v = await screen.findByTestId("settings-view");
-  const sel = (await within(v).findByLabelText("会话记忆")) as HTMLSelectElement;
-  await waitFor(() => expect(sel.value).toBe("state"));
-  expect([...sel.options].map((o) => o.value)).toEqual(["off", "state", "full"]);
-  expect(within(v).getByRole("option", { name: "开启（完整）：再压缩较长的历史，并参考你点过赞的写法" })).toBeTruthy();
+  // #227 期望变了：下拉框改成「会话记忆」分区里的三选一单选组，说明跟着选中项显示；保存走统一保存条
+  fireEvent.click(within(v).getByRole("tab", { name: /^会话记忆/ }));
+  const group = await within(v).findByRole("radiogroup", { name: "会话记忆" });
+  await waitFor(() => expect((within(group).getByRole("radio", { name: "开启（默认）" }) as HTMLInputElement).checked).toBe(true));
+  expect(within(group).getAllByRole("radio").map((r) => (r as HTMLInputElement).value)).toEqual(["off", "state", "full"]);
   const box = within(v).getByLabelText("追问前先改写问题") as HTMLInputElement;
   expect(box.checked).toBe(false);
-  fireEvent.change(sel, { target: { value: "full" } });
+  fireEvent.click(within(group).getByRole("radio", { name: "开启（完整）" }));
+  expect(within(v).getByTestId("memory-hint").textContent).toContain("再压缩较长的历史，并参考你点过赞的写法");
   fireEvent.click(box);
-  await act(async () => fireEvent.click(within(v).getByRole("button", { name: "保存记忆设置" })));
+  expect(within(v).getByTestId("dirty-count").textContent).toBe("有 2 项未保存");
+  await act(async () => fireEvent.click(within(v).getByRole("button", { name: "保存设置" })));
   expect(saved).toEqual([{ memory_mode: "full", memory_rewrite: true }]);
   expect((within(v).getByLabelText("追问前先改写问题") as HTMLInputElement).checked).toBe(true);
   expect(within(v).getByTestId("rewrite-hint").textContent).toContain("DATACHAT_REWRITE=0 覆盖");
-  fireEvent.change(sel, { target: { value: "off" } });
+  fireEvent.click(within(group).getByRole("radio", { name: "关闭" }));
   expect(within(v).getByTestId("rewrite-hint").textContent).toContain("会话记忆关闭时不改写");
 });

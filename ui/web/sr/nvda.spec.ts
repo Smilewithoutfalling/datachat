@@ -29,7 +29,8 @@ async function heard(nvda: { spokenPhraseLog(): Promise<string[]> }, want: strin
   while (Date.now() < end) {
     log = [...speech];
     if (log.some((p) => p.includes(want))) return log;
-    if ((await nvda.spokenPhraseLog()).some((p) => p.includes(want))) return log;
+    const said = await nvda.spokenPhraseLog();
+    if (said.some((p) => p.includes(want))) return [...log, "—— spokenPhraseLog ——", ...said]; // #227：命中的是命令窗口里的朗读，也落盘
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`NVDA 没念出「${want}」。实际朗读记录：\n${log.join("\n")}`);
@@ -75,5 +76,28 @@ test.describe("NVDA", () => {
     const log = await heard(nvda, "分析失败", 90_000);
     keep("fail", log);
     await useScenario(page, "ok");
+  });
+
+  // #227：设置页分区导航与保存条。焦点移到分区标签上念出分区名；保存后常驻的 role=status 填字，念出「设置已保存」。
+  test("设置页：切到「关于与诊断」念出分区名；保存后念出「设置已保存」", async ({ page, nvda }) => {
+    await page.goto(`/#token=${SR_TOKEN}`, { waitUntil: "load" });
+    await page.getByRole("button", { name: "设置" }).click();
+    const view = page.getByTestId("settings-view");
+    await view.getByTestId("conn-list").waitFor();
+    await nvda.navigateToWebContent();
+    await view.getByRole("tab", { name: /^模型连接/ }).focus();
+    await page.keyboard.press("End");
+    await expect(view.getByRole("tab", { name: /^关于与诊断/ })).toHaveAttribute("aria-selected", "true");
+    const tabs = await heard(nvda, "关于与诊断");
+    keep("settings-tab", tabs);
+    await view.getByRole("tab", { name: /^请求与执行/ }).click();
+    const t = view.getByLabel("单次请求超时（秒）");
+    const old = await t.inputValue();
+    await t.fill(old === "61" ? "62" : "61");
+    await view.getByRole("button", { name: "保存设置" }).click();
+    const saved = await heard(nvda, "设置已保存");
+    keep("settings-saved", saved);
+    await t.fill(old);
+    await view.getByRole("button", { name: "保存设置" }).click();
   });
 });

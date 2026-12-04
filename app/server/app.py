@@ -690,6 +690,22 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
     def get_desktop_update():
         return {"available": app.state.desktop_update}
 
+    # #227 设置页「关于与诊断」：数据文件夹、运行方式、生效连接（服务商 / 模型 / 地址域名，不含 Key）、最近的错误编号，
+    # 以及 server.log 末尾（打码见 app/server/diagnostics.py）。只读，不联网。
+    @app.get("/diagnostics", dependencies=[Depends(auth)])
+    def get_diagnostics(db=Depends(db_dep)):
+        from app.server import diagnostics
+        cfg, who = conns.active_config(db)
+        row = conns.active_row(db)
+        conn = {"name": who["name"], "provider": row.provider if row is not None else "deepseek",
+                "model": cfg.model, "host": diagnostics.host_of(cfg.base_url)}
+        return diagnostics.summary(app.state.home, conn, desktop=app.state.export_dir is not None)
+
+    @app.get("/diagnostics/log", dependencies=[Depends(auth)])
+    def get_diagnostics_log(lines: int = Query(200, ge=1, le=500)):
+        from app.server import diagnostics
+        return diagnostics.log(app.state.home, app.state.token, lines)
+
     # 阶段 7.5 第 2 步：代码导出（独立 .py）与结果表导出（CSV / xlsx），见 app/tools/export.py。
     # 鉴权与 /exports/png 相同（请求头 token）；写进 app.state.export_dir（桌面模式），没挂时写 default_export_dir()
     # ——内容由后端生成、不收前端字节，所以不像 PNG 那样只限桌面模式。文件名复用 clean_filename，重名编号、不覆盖。

@@ -46,7 +46,9 @@ async function newConnection(page: Page, name: string, model: string) {
   await f.getByLabel("模型", { exact: true }).fill(model);
   await f.getByRole("button", { name: "新建并保存" }).click();
   await expect(view.getByTestId("conn-form")).toHaveCount(0);
-  return view.getByTestId("conn-card").filter({ hasText: name });
+  // #227：连接改成列表 + 详情，新建的连接保存后自动选中，详情只有它一张
+  await expect(view.getByTestId("conn-card")).toContainText(name);
+  return view.getByTestId("conn-card");
 }
 
 test("新建连接 → 测试（两行）→ 设为生效 → 分析一题；工具调用 ✗ 时「边想边做」置灰", async ({ page }) => {
@@ -54,12 +56,12 @@ test("新建连接 → 测试（两行）→ 设为生效 → 分析一题；工
   await page.goto(`/#token=${E2E_TOKEN}`);
   await page.getByRole("button", { name: "设置" }).click();
   const view = page.getByTestId("settings-view");
-  await expect(view.getByTestId("conn-card")).toHaveCount(1);           // 只有「环境变量」
-  await expect(view.getByTestId("conn-card").first()).toContainText("环境变量");
+  await expect(view.getByTestId("conn-item")).toHaveCount(1);           // 只有「环境变量」
+  await expect(view.getByTestId("conn-card")).toContainText("环境变量");
 
   // 第一个连接：建好就生效（环境变量随之不再出现）；测试出工具调用 ✗
   const a = await newConnection(page, NAMES[0], "notools");
-  await expect(view.getByTestId("conn-card")).toHaveCount(1);
+  await expect(view.getByTestId("conn-item")).toHaveCount(1);
   await expect(a.getByTestId("conn-active")).toBeVisible();
   await a.getByRole("button", { name: "测试连接" }).click();
   await expect(a.getByTestId("test-connect")).toContainText(/连接正常 · \d+\.\ds · notools/, { timeout: 20_000 });
@@ -78,14 +80,16 @@ test("新建连接 → 测试（两行）→ 设为生效 → 分析一题；工
   // 第二个连接：测试两行都 ✓，设为生效
   await page.getByRole("button", { name: "设置" }).click();
   const b = await newConnection(page, NAMES[1], "ok");
-  await expect(view.getByTestId("conn-card")).toHaveCount(2);
+  await expect(view.getByTestId("conn-item")).toHaveCount(2);
   await expect(b.getByTestId("conn-active")).toHaveCount(0);
   await b.getByRole("button", { name: "测试连接" }).click();
   await expect(b.getByTestId("test-connect")).toContainText(/连接正常 · \d+\.\ds · ok/, { timeout: 20_000 });
   await expect(b.getByTestId("test-tools")).toContainText(/支持 · \d+\.\ds/);
   await b.getByRole("button", { name: "设为生效" }).click();
   await expect(b.getByTestId("conn-active")).toBeVisible();
-  await expect(a.getByTestId("conn-active")).toHaveCount(0);
+  await expect(view.getByTestId("conn-item").filter({ hasText: NAMES[1] })).toContainText("使用中");
+  await expect(view.getByTestId("conn-item").filter({ hasText: NAMES[0] })).not.toContainText("使用中");
+  await view.getByRole("tab", { name: /^请求与执行/ }).click();
   await expect(view.getByTestId("settings-sources")).toContainText(`当前生效：连接「${NAMES[1]}」，模型 ok`);
   const key = await (await page.request.get("/connections", { headers: auth })).json();
   expect(JSON.stringify(key)).not.toContain("fake-key-not-secret");

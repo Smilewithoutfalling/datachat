@@ -12280,7 +12280,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - 变异：去掉 `sr-announce` 的 `role=status`（临时提交 bf82324，已从分支移除）→ screenreader run 47246765901 两条都红（「NVDA 没念出『正在分析』」「没念出『分析失败』」）；恢复后 91d0a9f 绿。
 - 顺带听到：runner 的 NVDA 没有中文语音（念到中文时报 "Chinese (Simplified) (not supported)"），不影响断言——记录的是 NVDA 要念的文字；用户机器装了中文语音即可正常朗读。上传对话框的「数据集名称」后面念出一个对象替换符（￼），是输入框的占位，不影响使用，未改。
 
-## [261] 2026-12-04 首页不默认选读坏的数据集；深色标记浮层与字段编辑面板实测（#224）· commit <待提交>
+## [261] 2026-12-04 首页不默认选读坏的数据集；深色标记浮层与字段编辑面板实测（#224）· commit be1f9d5（PR #226）
 
 - 回填：[260] = 96918fa（PR #225）；[259] 已在 #225 回填为 4cfe624（#224 第 3 项）。
 
@@ -12289,3 +12289,26 @@ S 11-25 授权小问题自定，按此口径执行。
   1. 读坏的数据集记在本机（localStorage `datachat.failedDatasets`，与外观一样只存本机）：上传响应、打开详情、剖析里读坏的写进去，重新读成功时移除，列表刷新后已删除的清掉；记录坏了（非 JSON / 非对象 / 值非字符串）当没有。Shell 启动即读，首页候选因此在新开窗口里也排除读坏的那份，[257] 的局限消失。没加后端字段，也没为此新增读文件请求（U2「每个文件只读一遍」不变）。侧栏资产卡在新窗口里也照常显示「读取失败」样式。
   2. 深色下标记浮层改不透明（#1E1E20，去掉毛玻璃）：半透明时文字背景取决于下面那张图，量不准也保证不了对比度；浅色保持原样。`f4-dark` 不再从对比度计算里排除 `.marks-card`，会话屏打开标记浮层、再打开字段编辑面板（`datachat.flint=1`）各算一次，并截图 `dark-marks.png`、`dark-flint.png`。
 - 测试：`f224.test.tsx` 4 条（新窗口最新一份读坏 → 默认选下一份且不读文件；全坏 → 给上传卡；上传读坏写入、删除后清掉；记录坏了当没有）。变异：Shell 初始值不读本机 → 前 2 条红。首轮 CI `views.test.tsx`「删除数据集」红：同一文件前一条测试读坏的 d1 被记住、串到下一条；加 `src/test-setup.ts`（vitest setupFiles）每条测试前清掉这一项。
+- 局限（#227 回填）：读坏记录只在本浏览器（本机 WebView 的 localStorage）。换电脑、换浏览器或清缓存后，首页仍可能先默认到读坏的那份，读一次后才记住。
+
+## [262] 2026-12-04 设置页整页重排：分区导航、连接列表 + 详情、统一保存、关于与诊断（含日志接口）（#227）· commit <待提交>
+
+- 回填：[261] = be1f9d5（PR #226），并补上它的局限一行。
+
+- 来由：S 2026-12-04 13:41（北京）收到五分区示意图（基于 be1f9d5），13:42 确认整页重排，并要求日志一起做。参考 microsoft/data-formulator 的模型选择对话框（列表 + 详情 + 状态）与 ConfigDialog（分组、字段内校验、恢复默认）；弹窗形式与 MUI 不学。
+- 前端（`SettingsView.tsx` 重写、新 `AboutSection.tsx`）：
+  1. 左侧竖向分区导航：模型连接 / 请求与执行 / 会话记忆（实验）/ 外观 / 关于与诊断。tablist + tab + tabpanel，上下 / Home / End 切换并移焦点；有未保存改动的分区带蓝点（读屏念「有未保存的改动」）；≤ 1024 收成顶部一行。
+  2. 模型连接：左列表（状态点 已通 / 失败 / 未测、名称、模型、使用中）+ 右详情（原卡片全部操作）。默认选中生效的连接；新建保存后自动选中新的；删除后回到生效的。首次引导不变。
+  3. 请求与执行、会话记忆：去掉两个保存按钮，改成有改动才出现的保存条（有 N 项未保存 · 恢复默认值 · 放弃改动 · 保存设置），只发改了的字段，一次 PUT /settings；切分区不丢改动；有改动时点「返回」先确认。
+  4. 字段内校验：超时越界在输入框下直接提示（aria-invalid + aria-describedby），保存不可用。
+  5. 会话记忆、界面颜色改成分段单选（原生 radio）；外观加「图表主题」（与图表工具栏同一个全局设置）和色块。
+  6. 关于与诊断：版本（构建时取 `desktop/src-tauri/tauri.conf.json`，vite define `__APP_VERSION__`）、运行方式、数据文件夹（复制路径）、更新状态（沿用 /desktop/update）、复制诊断信息、最近日志（可刷新、可复制）。
+  7. 读屏：保存 / 复制的提示改成常驻的 `role=status`（插入时就带字的 live region NVDA 常常不念），顶栏徽标只给眼睛看。
+- 后端（新 `app/server/diagnostics.py`）：`GET /diagnostics`（数据文件夹、运行方式、系统、生效连接的服务商 / 模型 / 地址域名，不含 Key；最近 5 个 user_error 编号）、`GET /diagnostics/log?lines=1..500`（默认 200）。只读 `home/server.log` 末尾 256 KB，返回前打码：本次 token、`Bearer …`、`?token=…`、`sk-…`、`api_key=…` / `api-key: …`。需鉴权，不联网。
+- 非目标：手动「检查更新」、「打开数据文件夹」（都要改 Rust 壳）；侧栏导航离开设置页的未保存拦截（只拦「返回」）。
+- 测试：pytest `test_diagnostics.py` 7 条；vitest `f227.test.tsx` 14 条；connections / views / dataset-notes 里设置相关用例按新结构迁移（注明「#227 期望变了」）；e2e f1 / f4-connections / f4-dark 迁移，f4-dark 五个分区各量一次对比度（含字段报错和保存条）并截图；NVDA CI 加一条（切到「关于与诊断」念分区名、保存后念「设置已保存」）。
+- 变异：保存条的改动判断改成恒为真 → f227 6 条红；`redact` 直接返回原行 → `test_redaction` 红。
+
+- 首轮 CI（bb7bb49）tests 红两条：f1 的 `getByText('设置已保存。')` 同时命中顶栏徽标和常驻 status（改断言 `settings-live`）；f4-dark 量到蓝点里的读屏说明（sr-only 放在 7px 色点内，背景被算成蓝色）——说明移到色点旁边、色点 `aria-hidden`。
+- 结果（PR #228，head 2fcdb9e）：tests run 47280667529 绿（vitest 1069 passed；e2e 61 passed，含 f1 / f4-connections / f4-dark）；screenreader run 47280667596 3 passed，NVDA 念「模型连接 1 个连接, tab, selected, 1 of 5」「关于与诊断, tab, selected, 5 of 5」「设置已保存」「单次请求超时(秒), spin button, editable, 5–600 秒,对所有连接生效」。朗读记录在工件 `screenreader-results/sr-log/nvda-settings-*.txt`。
+- 局限：本机 Playwright 起 webServer 超时（30 s），e2e 只在 CI 跑过；深色各分区截图只在 CI 工件（`dark-settings-*.png`），未人工核看。

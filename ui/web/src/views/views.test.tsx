@@ -153,7 +153,8 @@ test("会话：消息按文本渲染；改名走 PATCH 并更新左栏", async (
 test("没设 Key → 直接进设置页并打开新建连接；保存后 Key 不出现在任何请求以外的地方", async () => {
   const be = setup({}, { configured: false, source: null });
   const view = await screen.findByTestId("settings-view");
-  expect(within(view).getByTestId("key-status").textContent).toContain("未设置"); // 「环境变量」卡上
+  // #227 期望变了：连接改成列表 + 详情，引导时详情区是新建表单，「环境变量」只在左侧列表里（Key 状态在它的详情上）
+  expect(within(view).getAllByTestId("conn-item")[0].textContent).toContain("环境变量");
   const form = await within(view).findByTestId("conn-form");
   const input = within(form).getByLabelText("API Key") as HTMLInputElement;
   fireEvent.change(input, { target: { value: "sk-secret" } });
@@ -164,36 +165,45 @@ test("没设 Key → 直接进设置页并打开新建连接；保存后 Key 不
 });
 
 // 阶段 6.5：期望变了——全局表单只剩超时（§3「超时仍然是全局设置」），model / base_url 归连接，所以请求体只有 timeout
-test("设置：超时越界前端拦下，不发请求；合法值以数字发出", async () => {
-  const be = setup();
+// #227 期望变了：超时在「请求与执行」分区；越界在输入框下直接提示、保存不可用（不再点了才报错）；保存条只发改了的字段
+const openSection = async (name: string) => {
   fireEvent.click(await screen.findByRole("button", { name: "设置" }));
   const view = await screen.findByTestId("settings-view");
+  fireEvent.click(within(view).getByRole("tab", { name: new RegExp(`^${name}`) }));
+  return view;
+};
+
+test("设置：超时越界前端拦下，不发请求；合法值以数字发出", async () => {
+  const be = setup();
+  const view = await openSection("请求与执行");
   const t = within(view).getByLabelText("单次请求超时（秒）");
   fireEvent.change(t, { target: { value: "1" } });
-  await act(async () => fireEvent.click(within(view).getByRole("button", { name: "保存设置" })));
-  expect(within(view).getByRole("alert").textContent).toContain("5–600");
+  expect(within(view).getByTestId("f-timeout-err").textContent).toContain("5–600");
+  expect(t.getAttribute("aria-invalid")).toBe("true");
+  const save = within(view).getByRole("button", { name: "保存设置" }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  await act(async () => fireEvent.click(save));
   expect(be.calls.some((x) => x.method === "PUT" && x.path === "/settings")).toBe(false);
   fireEvent.change(t, { target: { value: "120" } });
+  expect(within(view).queryByTestId("f-timeout-err")).toBeNull();
   await act(async () => fireEvent.click(within(view).getByRole("button", { name: "保存设置" })));
-  // N8（#210）期望变了：同一表单多了「单次代码执行超时」，旧后端没给值时按默认 20 一起发
-  expect(be.calls.find((x) => x.method === "PUT" && x.path === "/settings")?.body).toEqual({ timeout: 120, exec_timeout: 20 });
+  expect(be.calls.find((x) => x.method === "PUT" && x.path === "/settings")?.body).toEqual({ timeout: 120 });
   expect(screen.getByRole("status").textContent).toBe("设置已保存。");
 });
 
 test("设置：代码执行超时越界或非整数前端拦下（N8，#210）", async () => {
   const be = setup();
-  fireEvent.click(await screen.findByRole("button", { name: "设置" }));
-  const view = await screen.findByTestId("settings-view");
+  const view = await openSection("请求与执行");
   const x = within(view).getByLabelText("单次代码执行超时（秒）");
-  for (const bad of ["9", "121", "30.5"]) {
+  for (const bad of ["9", "121", "30.5", ""]) {
     fireEvent.change(x, { target: { value: bad } });
-    await act(async () => fireEvent.click(within(view).getByRole("button", { name: "保存设置" })));
-    expect(within(view).getByRole("alert").textContent).toContain("10–120");
+    expect(within(view).getByTestId("f-exec-err").textContent).toContain("10–120");
+    expect((within(view).getByRole("button", { name: "保存设置" }) as HTMLButtonElement).disabled).toBe(true);
   }
   expect(be.calls.some((c) => c.method === "PUT" && c.path === "/settings")).toBe(false);
   fireEvent.change(x, { target: { value: "45" } });
   await act(async () => fireEvent.click(within(view).getByRole("button", { name: "保存设置" })));
-  expect((be.calls.find((c) => c.method === "PUT" && c.path === "/settings")?.body as { exec_timeout: number }).exec_timeout).toBe(45);
+  expect(be.calls.find((c) => c.method === "PUT" && c.path === "/settings")?.body).toEqual({ exec_timeout: 45 });
 });
 
 // 阶段 6 收尾（S 10-27）：桌面端不读 .env，用户看不出生效的是默认 api.deepseek.com；每项标来源。旧后端没 sources 时不显示。
@@ -204,8 +214,7 @@ test("设置：当前生效写出连接名；环境变量时逐项标来源并�
     "GET /settings": { model: "deepseek-chat", base_url: "https://api.deepseek.com/v1", timeout: 60,
       sources: { model: "default", base_url: "default", timeout: "env" }, connection: { id: "env", name: "环境变量" } },
   });
-  fireEvent.click(await screen.findByRole("button", { name: "设置" }));
-  const view = await screen.findByTestId("settings-view");
+  const view = await openSection("请求与执行");
   const src = within(view).getByTestId("settings-sources");
   expect(src.textContent).toContain("当前生效：连接「环境变量」，模型 deepseek-chat，超时来自环境变量。");
   expect(src.textContent).toContain("模型名是默认值，Base URL 是默认值");
@@ -214,16 +223,14 @@ test("设置：当前生效写出连接名；环境变量时逐项标来源并�
 
 test("设置：有生效连接时来源行写连接名和模型，不再提 .env", async () => {
   setup();
-  fireEvent.click(await screen.findByRole("button", { name: "设置" }));
-  const view = await screen.findByTestId("settings-view");
+  const view = await openSection("请求与执行");
   const src = within(view).getByTestId("settings-sources");
   expect(src.textContent).toBe("当前生效：连接「qwen 网关」，模型 qwen，超时是默认值。");
 });
 
 test("设置：后端没给 sources（旧版本）时不显示来源行", async () => {
   setup({ "GET /settings": { model: "qwen", base_url: "https://x/v1", timeout: 60 } });
-  fireEvent.click(await screen.findByRole("button", { name: "设置" }));
-  const view = await screen.findByTestId("settings-view");
+  const view = await openSection("请求与执行");
   expect(within(view).queryByTestId("settings-sources")).toBeNull();
 });
 
@@ -354,12 +361,12 @@ test("设置：会话记忆开关默认开启（state），保存发 memory_mode
     "PUT /settings": (b: unknown) => ({ model: "qwen", base_url: "https://x/v1", timeout: 60,
       memory: { mode: (b as { memory_mode: string }).memory_mode, setting: (b as { memory_mode: string }).memory_mode, env: null } }),
   });
-  fireEvent.click(await screen.findByRole("button", { name: "设置" }));
-  const view = await screen.findByTestId("settings-view");
-  const sel = within(view).getByLabelText("会话记忆") as HTMLSelectElement;
-  expect(sel.value).toBe("state");
-  fireEvent.change(sel, { target: { value: "full" } });
-  await act(async () => fireEvent.click(within(view).getByRole("button", { name: "保存记忆设置" })));
+  // #227 期望变了：下拉框改成三选一的单选组（「会话记忆」分区），保存走统一保存条
+  const view = await openSection("会话记忆");
+  const group = within(view).getByRole("radiogroup", { name: "会话记忆" });
+  expect((within(group).getByRole("radio", { name: "开启（默认）" }) as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(within(group).getByRole("radio", { name: "开启（完整）" }));
+  await act(async () => fireEvent.click(within(view).getByRole("button", { name: "保存设置" })));
   expect(be.calls.find((x) => x.method === "PUT" && x.path === "/settings")?.body).toEqual({ memory_mode: "full", memory_rewrite: false });
   expect(screen.getByRole("status").textContent).toBe("设置已保存。");
   expect(within(view).getByTestId("memory-hint").textContent).not.toContain("覆盖");
@@ -367,9 +374,8 @@ test("设置：会话记忆开关默认开启（state），保存发 memory_mode
 
 test("设置：DATACHAT_MEMORY 覆盖时，记忆一节写明这里的选择暂不生效", async () => {
   setup({ "GET /settings": { model: "qwen", base_url: "https://x/v1", timeout: 60, memory: { mode: "off", setting: "state", env: "off" } } });
-  fireEvent.click(await screen.findByRole("button", { name: "设置" }));
-  const view = await screen.findByTestId("settings-view");
-  expect((within(view).getByLabelText("会话记忆") as HTMLSelectElement).value).toBe("state");
+  const view = await openSection("会话记忆");
+  expect((within(view).getByRole("radio", { name: "开启（默认）" }) as HTMLInputElement).checked).toBe(true);
   expect(within(view).getByTestId("memory-hint").textContent).toContain("DATACHAT_MEMORY=off 覆盖");
 });
 

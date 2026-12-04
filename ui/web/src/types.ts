@@ -150,3 +150,21 @@ export type SettingsTest =
   | { ok: false; llm_kind: string; message: string; latency_ms: number };
 
 export type PreviewTableOk = Extract<PreviewTable, { error?: undefined }>;
+
+/** #227 GET /diagnostics */
+export interface Diagnostics {
+  home: string;
+  log_file: boolean;
+  mode: "desktop" | "browser";
+  python: string;
+  platform: string;
+  frozen: boolean;
+  connection: { name: string; provider: string; model: string; host: string };
+  recent_errors: { time: string; code: string; kind: string }[];
+}
+/** #227 GET /diagnostics/log */
+export interface DiagnosticsLog {
+  lines: string[];
+  exists: boolean;
+  limit: number;
+}

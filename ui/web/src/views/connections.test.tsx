@@ -23,42 +23,70 @@ const cards = async () => {
   return screen.getAllByTestId("conn-card");
 };
 
+// #227 期望变了：连接从一列卡片改成「左列表 + 右详情」。列表每条一个按钮（状态点、名称、模型、使用中），
+// 详情只显示选中的那一个（原卡片的全部操作都在详情上）。默认选中生效的连接。
+const items = async () => {
+  await screen.findByTestId("conn-list");
+  return screen.getAllByTestId("conn-item");
+};
+const pick = (name: string) => {
+  fireEvent.click(screen.getAllByTestId("conn-item").find((x) => x.textContent!.includes(name))!);
+  return screen.getByTestId("conn-card");
+};
+
 describe("连接列表", () => {
-  test("生效的那张高亮（aria-current + 「生效中」）；✓/✗ 按 probe；未测试写「未测试」", async () => {
+  test("列表：状态点按 probe、生效的标「使用中」；详情默认是生效的那个（aria-current + 「生效中」）", async () => {
     settings([
       conn({ id: "c1", name: "甲", probe: { model: "deepseek-flash", connect: true, tools: true, checked_at: "t" } }),
       conn({ id: "c2", name: "乙", active: false, probe: { model: "deepseek-flash", connect: true, tools: false, checked_at: "t" } }),
+      conn({ id: "c3", name: "丙", active: false }),
     ]);
-    const [a, b] = await cards();
+    const [i1, i2, i3] = await items();
+    expect(i1.getAttribute("aria-current")).toBe("true");
+    expect(i1.textContent).toContain("使用中");
+    expect(i1.querySelector(".conn-dot")!.className).toContain("ok");
+    expect(i2.querySelector(".conn-dot")!.className).toContain("bad");
+    expect(i2.textContent).toContain("工具调用不支持");
+    expect(i3.querySelector(".conn-dot")!.className).toContain("unk");
+    expect(i3.textContent).toContain("未测试");
+    expect(screen.getAllByTestId("conn-card")).toHaveLength(1);
+    const a = screen.getByTestId("conn-card");
     expect(a.getAttribute("aria-current")).toBe("true");
     expect(within(a).getByTestId("conn-active").textContent).toBe("生效中");
     expect(within(a).getByTestId("conn-probe").textContent).toBe("✓ 连接 · ✓ 工具调用");
+    expect(a.querySelector(".conn-sub")!.textContent).toBe("DeepSeek · deepseek-flash");
+    const b = pick("乙");
+    expect(screen.getAllByTestId("conn-item")[1].getAttribute("aria-current")).toBe("true");
     expect(b.getAttribute("aria-current")).toBeNull();
     expect(within(b).queryByTestId("conn-active")).toBeNull();
     expect(within(b).getByTestId("conn-probe").textContent).toBe("✓ 连接 · ✗ 工具调用");
-    expect(a.querySelector(".conn-sub")!.textContent).toBe("DeepSeek · deepseek-flash");
   });
 
-  test("设为生效：POST activate，高亮换到那张，Shell 收到新连接的 Key 状态", async () => {
+  test("设为生效：POST activate，「使用中」换到那条，Shell 收到新连接的 Key 状态", async () => {
     const { be, keys } = settings([conn({ id: "c1", name: "甲" }), conn({ id: "c2", name: "乙", active: false, key: { needed: true, configured: false } })]);
-    const [, b] = await cards();
+    await items();
+    const b = pick("乙");
     await act(async () => fireEvent.click(within(b).getByRole("button", { name: "设为生效" })));
     expect(be.calls.some((x) => x.method === "POST" && x.path === "/connections/c2/activate")).toBe(true);
-    const [a2, b2] = screen.getAllByTestId("conn-card");
-    expect(b2.getAttribute("aria-current")).toBe("true");
-    expect(a2.getAttribute("aria-current")).toBeNull();
+    const [i1, i2] = screen.getAllByTestId("conn-item");
+    expect(i2.textContent).toContain("使用中");
+    expect(i1.textContent).not.toContain("使用中");
+    const b2 = screen.getByTestId("conn-card");
+    expect(b2.getAttribute("aria-current")).toBe("true"); // 详情仍是乙，现在生效
     expect(keys.at(-1)).toEqual({ configured: false, source: null }); // 乙没填 Key → 提问会被拦
     expect(within(b2).getByTestId("key-status").textContent).toBe("未填 API Key");
   });
 
-  test("删除要二次确认；删完列表刷新", async () => {
+  test("删除要二次确认；删完列表刷新，详情回到生效的连接", async () => {
     const { be } = settings([conn({ id: "c1", name: "甲" }), conn({ id: "c2", name: "乙", active: false })]);
-    const [, b] = await cards();
+    await items();
+    const b = pick("乙");
     fireEvent.click(within(b).getByRole("button", { name: "删除" }));
     expect(be.calls.some((x) => x.method === "DELETE")).toBe(false);
     await act(async () => fireEvent.click(within(b).getByRole("button", { name: "确认删除（Key 一并删除）" })));
     expect(be.calls.some((x) => x.method === "DELETE" && x.path === "/connections/c2")).toBe(true);
-    expect(screen.getAllByTestId("conn-card")).toHaveLength(1);
+    expect(screen.getAllByTestId("conn-item")).toHaveLength(1);
+    expect(within(screen.getByTestId("conn-card")).getByText("甲")).toBeTruthy();
   });
 
   test("没有连接：只读的「环境变量」卡，没有编辑 / 删除 / 设为生效；Key 状态照旧显示", async () => {
