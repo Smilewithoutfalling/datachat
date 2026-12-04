@@ -857,7 +857,8 @@ select:disabled option, option:disabled { color: var(--disabled-fg); }
 :root[data-theme="dark"] svg[stroke="#34C759"] { stroke: #4CD964; }
 :root[data-theme="dark"] svg[stroke="#E5484D"] { stroke: #FF6961; }
 :root[data-theme="dark"] svg[stroke="#D8D8DC"] { stroke: #4A4A4F; }
-/* 深色模式（[259]）：半透明白底在深色下改成半透明深底（标记浮层压在图上；列类型徽标） */
-:root[data-theme="dark"] .marks-card { background: rgba(30,30,32,.86); box-shadow: 0 8px 28px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06); }
-:root[data-theme="dark"] .marks-card [role="region"], :root[data-theme="dark"] .marks-foot { background: rgba(30,30,32,.6); }
+/* 深色模式（[259]）：半透明白底在深色下改成深底（列类型徽标半透明；标记浮层 #224 起不透明——
+   半透明时文字背景取决于下面那张图，量不准也保证不了对比度；深色下也没有浅色那种「透出图」的必要） */
+:root[data-theme="dark"] .marks-card { background: #1E1E20; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 8px 28px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06); }
+:root[data-theme="dark"] .marks-card [role="region"], :root[data-theme="dark"] .marks-foot { background: #1E1E20; }
 :root[data-theme="dark"] .col-type { background: rgba(30,30,32,.8); }

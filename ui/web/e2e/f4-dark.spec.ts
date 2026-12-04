@@ -27,7 +27,7 @@ async function lowContrast(page: Page) {
       if (["SCRIPT", "STYLE", "CANVAS", "svg", "OPTION"].includes(el.tagName)) continue;
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
       if (!own || !el.getClientRects().length) continue;
-      if (el.closest(":disabled, [aria-disabled=true], .marks-card, canvas")) continue; // 标记浮层是半透明压在图上，背景量不准，单独看截图
+      if (el.closest(":disabled, [aria-disabled=true], canvas")) continue; // #224：标记浮层深色下改不透明，纳入计算
       const cs = getComputedStyle(el);
       if (cs.visibility === "hidden" || Number(cs.opacity) < 0.5) continue;
       const fg = rgb(cs.color);
@@ -44,6 +44,7 @@ async function lowContrast(page: Page) {
 test("系统深色：<html data-theme=dark>，首页 / 数据集 / 会话 / 设置的文字对比度都够；设置里切回浅色立即生效", async ({ page }) => {
   test.setTimeout(180_000);
   await page.emulateMedia({ colorScheme: "dark" });
+  await page.addInitScript(() => localStorage.setItem("datachat.flint", "1")); // 字段编辑默认关，这里打开它看深色面板
   expect((await page.request.put("/settings", { headers: auth, data: { model: "chart-bar" } })).ok()).toBe(true);
   await page.goto(`/#token=${E2E_TOKEN}`);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -64,6 +65,19 @@ test("系统深色：<html data-theme=dark>，首页 / 数据集 / 会话 / 设�
   await expect(sv.getByTestId("assistant-msg")).toHaveCount(1, { timeout: 150_000 });
   await expect(sv.locator("canvas").first()).toBeVisible();
   expect(await lowContrast(page)).toEqual([]);
+  // #224：标记浮层（压在图上）与字段编辑面板也算
+  await sv.getByRole("button", { name: "标记" }).first().click();
+  const marks = sv.getByTestId("marks-card");
+  await expect(marks).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector(".marks-card")!).backgroundColor)).toBe("rgb(30, 30, 32)");
+  expect(await lowContrast(page)).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath("dark-marks.png") });
+  await marks.getByRole("button", { name: "完成" }).click();
+  await expect(marks).toHaveCount(0);
+  await sv.getByRole("button", { name: "字段编辑（试验）" }).first().click();
+  await expect(sv.getByTestId("flint-editor")).toBeVisible();
+  expect(await lowContrast(page)).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath("dark-flint.png") });
 
   await page.getByRole("button", { name: "设置" }).click();
   await page.getByTestId("settings-view").waitFor();

@@ -56,8 +56,11 @@ export function Shell({ c, initialKey, desktop = inDesktopShell() }: { c: Client
   }, [notice]);
   const [error, setError] = useState("");
   const [uploaded, setUploaded] = useState<DatasetDetail | undefined>(); // 上传响应（带预览）
-  // 读取失败的数据集（phase5 V2a §3.1）：列表接口不带 error，只在拿到详情（上传响应、打开详情）后知道
-  const [failed, setFailed] = useState<Record<string, string>>({});
+  // 读取失败的数据集（phase5 V2a §3.1）：列表接口不带 error，只在拿到详情（上传响应、打开详情）后知道。
+  // #224：记在本机（localStorage，与外观同样只存本机），新开窗口也认得——否则首页会把读坏的那份当默认数据集（DEVLOG [257] 局限）。
+  // 数据集的文件上传后不变，读坏一次就一直坏；重新读成功（打开详情、剖析）时照旧移除。已删除的数据集在列表刷新后清掉。
+  const [failed, setFailed] = useState<Record<string, string>>(loadFailed);
+  useEffect(() => saveFailed(failed), [failed]);
   // 阶段 7.6 U2 数据资产卡：只用已经拿到的详情（上传响应、打开数据集页、点「剖析」）里的 profile。
   // 列表接口不读文件，这里也不为侧栏逐个去读（F1.1「每个文件只读一遍」）；没拿到之前卡片写明「点剖析读取概要」。
   const [profiles, setProfiles] = useState<Record<string, DatasetProfile>>({});
@@ -80,6 +83,10 @@ export function Shell({ c, initialKey, desktop = inDesktopShell() }: { c: Client
         if (gen !== listGen.current) return;
         setDatasets(d);
         setSessions(s);
+        setFailed((f) => {
+          const keep = Object.fromEntries(Object.entries(f).filter(([id]) => d.some((x) => x.id === id)));
+          return Object.keys(keep).length === Object.keys(f).length ? f : keep;
+        });
       })
       .catch((e) => {
         if (gen === listGen.current) setError(errText(e)); // 过时请求的失败也不报：列表可能早已刷新成功
@@ -603,4 +610,24 @@ function HeroUpload({ onPick }: { onPick: (f: File[]) => void }) {
       {err ? <p className="upload-err" role="alert">{err}</p> : null}
     </div>
   );
+}
+
+// #224：读坏的数据集记在本机。坏数据（不是对象、值不是字符串）一律当没有。
+const FAILED_KEY = "datachat.failedDatasets";
+export function loadFailed(): Record<string, string> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(FAILED_KEY) ?? "{}");
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v).filter(([, e]) => typeof e === "string")) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+function saveFailed(f: Record<string, string>) {
+  try {
+    if (Object.keys(f).length) localStorage.setItem(FAILED_KEY, JSON.stringify(f));
+    else localStorage.removeItem(FAILED_KEY);
+  } catch {
+    // 隐私模式等写不进去：只影响新开窗口时的默认选择，不报错
+  }
 }
