@@ -62,12 +62,17 @@ FAST = LLMConfig(api_key="test", backoff_base=0.0, max_retries=2)
 # 结果变量名改从 CAPS.result_var 取（值仍是 result）。planner 的 prompt 逐字节未变（#129 摘除 S3-3 后 planner.py 与 9c40a97 逐字节相同），
 # react 三个哈希一个都没动（§7 第 4 条：react 本步不注入）。「off 与 state 单轮逐字节相同」仍然成立（workflow 两档同值）。
 # 旧值：off / state workflow 07461170ad5f0832；state workflow_history 6cabdb836b86cec6。
-BASELINE = {"react_single": "d74d988dfa93cd02", "react_history": "ddb8615599bcb952", "workflow": "ad567ed3492f6002"}
+# 2026-12-07 #234 重立全部哈希：四个模板（react system、planner REFUSAL_RULE、codegen、reviewer）各加同一句
+# app/core/result.REFUSAL_COVERAGE_RULE（时间覆盖不符、缺外部参考值也属回答不了）。只动了这句提示词；
+# 「off 与 state 单轮逐字节相同」仍然成立（react_single、workflow 两档同值）。
+# 旧值：off react_single d74d988dfa93cd02 / react_history ddb8615599bcb952 / workflow ad567ed3492f6002；
+#       state react_history 9836daaebbd665fc / workflow_history a52a7aa02434e505。
+BASELINE = {"react_single": "d0bc378ddbfc29e9", "react_history": "0033c549976d40a4", "workflow": "2a5cb3080bd5c59e"}
 # 批 4a 硬规则 3（docs/roadmap/memory-batch4.md §1）：state 档、没有口径、没开改写时，送进模型的消息与 f39753c
 # 逐字节一致。下面四个哈希是在 f39753c 上用同一段脚本（run_all + workflow 带 HISTORY）在 DATACHAT_MEMORY=state 下算的。
 # workflow 两个随 2026-11-13 的澄清分支一起重立（见模块 docstring），react 两个未动。
-STATE_BASELINE = {"react_single": "d74d988dfa93cd02", "react_history": "9836daaebbd665fc",
-                  "workflow": "ad567ed3492f6002", "workflow_history": "a52a7aa02434e505"}
+STATE_BASELINE = {"react_single": "d0bc378ddbfc29e9", "react_history": "d36a64aeb01a263e",
+                  "workflow": "2a5cb3080bd5c59e", "workflow_history": "c869a4ccbe5d2b0c"}
 HISTORY = [("哪个地区卖得最好", "华北，540。"), ("再画个图", "已画柱状图")]
 
 

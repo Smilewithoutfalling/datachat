@@ -1,6 +1,7 @@
 """B06：修复 prompt 补上分析计划、字段说明和 CHART_GUIDE，
 避免修好报错的同时丢掉原本的分析思路和图表要求。"""
 from app.core.llm import node_llm, strip_code
+from app.core.result import REFUSAL_COVERAGE_RULE
 from app.tools.dataset import REVIEW_SINGLE_ACCESS, is_multi_access
 from app.tools.plotting import CHART_GUIDE
 from app.tools.sandbox_caps import CAPS, prompt_lines
@@ -31,7 +32,7 @@ _PROMPT = """之前生成的 pandas 代码执行出错了，请修正它。
 - {data_access}
 {sandbox_lines}
 - 最终答案赋给 {result_var}，{result_var} 必须直接回答问题：问哪个只给标签本身（不拼说明文字），问多少给数值，问各…给分组结果，多个小问用 dict 全部答上；不要用中间结果代替。数值答案保持数值类型，不要格式化成带 '%' 的字符串：题目说"百分比/百分数"时用 ×100 后的数值（写 22.30，不写 0.2230），只说"占比/比例/增长率"时 0–1 的小数或 ×100 均可，格式化交给最终结论。
-- 数据回答不了（表里没有所需的字段或信息）时，不要编造或用别的字段凑：result = '无法回答：<一句话原因>'，原因写明具体缺的是哪个字段或信息（如 '无法回答：数据中没有 <缺的字段名> 字段'）；分析计划里已经点名缺什么的，照计划写，不要换成别的字段。
+- 数据回答不了（表里没有所需的字段或信息）时，不要编造或用别的字段凑：result = '无法回答：<一句话原因>'，原因写明具体缺的是哪个字段或信息（如 '无法回答：数据中没有 <缺的字段名> 字段'）；分析计划里已经点名缺什么的，照计划写，不要换成别的字段。""" + REFUSAL_COVERAGE_RULE + """
 - 原代码若画了图（chart() 或 plt），修正后的代码也要画图，并遵守下面的绘图要求。
 - 只输出代码，不要解释，不要 markdown 标记。
 
