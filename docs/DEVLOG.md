@@ -12349,8 +12349,16 @@ S 11-25 授权小问题自定，按此口径执行。
 - 读数换算（S 自报原始读数 + 本条改判）：内网 Qwen3.5 公开 40 题 109 → 112/120（93.3%）、pass^3 37/40；盲测 20 题待 S 用本版本机重判（预期 50 → 52/60）。
 - 未做：内网 202 题报告的重判（报告在内网，S 跑 `rescore_ledger.py` 只报翻转题号）。
 
-## [267] 2026-12-07 H1 口径歧义题的写法与判法（#234）· commit <待提交>
+## [267] 2026-12-07 H1 口径歧义题的写法与判法（#234）· commit 2b87f0f
 
 - 来由：盲测歧义题两模型 0/3，模型都在结论里说明了口径、按一种口径作答——这正是产品规则（react prompt「口径有歧义时选一种最合理的作为 result，其他口径在结论里说明」，`app/core/ambiguity.py` 11-13 的设计），H1 出题规格却按拒答判。S 2026-12-07 定 (a)：产品规则不动，H1 改判。
 - 做法：`holdout/README.md` 新增一节：歧义题不标 `expect_refusal`，`ground_truth` 主流口径 + `alt` 其他口径（现有机制，`score_detail` 命中备选记 `alt:<层级>`），拒答判错；「结论说明了其他口径」暂不进判分。与应拒答的界线：数据里没有才拒答。出题规格同步（给 S 的本机文档）。
 - 不改代码，不改公开 40 题（其中没有歧义题）。S 盲测的 3 道歧义题由 S 本机改写 `alt` 后用 `app/eval/rescore.py` 重判，只报新分与翻转题号；旧读数照记并注明口径。
+
+## [268] 2026-12-07 rescore：负向题走 negative_verdict，未执行翻转不再静默（#237）· commit <待提交>
+
+- 回填 [267] = 2b87f0f（PR #236，CI tests 47735908563）。
+- 现场：S 内网 202 题四份报告（nightly_flint、eval_v8_wf_state run1–3）rescore 每份 −7、changed 却为空；7 道 `expect_kind=clarify`（neg_001–006、ord_029）反问、未执行、无 actual_obj，进不了 B40 拒答通道，在未执行分支被静默判错。同构于 B40。
+- 改：`rescore()` 对 `case.expect_kind` 非空的题用报告行还原 res（answer/executed/result），调 runner 同一个 `negative_verdict`，判对后同 runner 过 `refusal_leak`；未执行分支判定与原报告不同时登记 changed。不改 judge/comparator/题库。
+- 测：新 `tests/test_rescore_negative.py` 5 条（反问保持对、探查后反问仍对、clarify 交了 result 判错并进 changed、impossible 须点名缺失对象、未执行普通题翻转进 changed）；rescore 三套 + negative 共 65 passed。`rescore_ledger.py` master(2b87f0f) vs 分支：15 份报告输出逐字节相同。全量交 CI。
+- #232 已关（评论 7474541268）：内网 202 题 + v8 锚点零翻转（S 手工还原 7 行后的读数）。
