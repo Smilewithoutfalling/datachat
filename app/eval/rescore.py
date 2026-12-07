@@ -17,6 +17,8 @@ from app.eval.report import load_obj
 from app.eval.report import evalset_fingerprint
 from app.eval.runner import EvalRunner, score_detail
 from app.eval.comparator import refusal_leak
+from app.eval.negative import negative_verdict
+from types import SimpleNamespace
 
 
 def _questions_sha(questions) -> str:
@@ -142,6 +144,27 @@ def rescore(report_path: str, data_path: str | None = None) -> dict:
         case = cases.get(row["id"])
         if api_error_text(row.get("answer")) is not None:
             infra.append(row["id"])          # B45：旧报告里网关错误 JSON 被当成了结论，按基础设施失败记
+        if case is not None and case.expect_kind:
+            # #237：负向题（EV-B7）与 runner 同一判据 negative_verdict（看 answer/executed/result 三样）。
+            # 旧路径里 clarify 的反问不是「无法回答：」，进不了 B40 通道，又在未执行分支被静默判错。
+            try:
+                result = load_obj(row["actual_obj"]) if row.get("actual_obj") else None
+            except Exception:
+                skipped.append(row["id"])
+                rows.append({"id": row["id"], "category": row["category"], "dataset": row.get("dataset"), "correct": row.get("correct")})
+                continue
+            res = SimpleNamespace(answer=row.get("answer") or "", executed=bool(row.get("executed")), result=result)
+            kind = negative_verdict(res, case)["match"]
+            ok = kind is not None
+            leak, why = (refusal_leak(res.answer) if (ok and (case.expect_refusal or case.expect_kind == "clarify"))
+                         else (None, ""))
+            if leak:
+                ok, kind = False, None
+            if ok != row.get("correct"):
+                changed.append({"id": row["id"], "before": row.get("correct"), "after": ok})
+            rows.append({"id": row["id"], "category": row["category"], "dataset": row.get("dataset"),
+                         "correct": ok, "match": kind, "refusal_leak": leak, "refusal_leak_why": why})
+            continue
         refusal = refusal_from_answer(row.get("answer"))
         if case is not None and refusal is not None and not row.get("actual_obj"):
             # B40：ReAct 没调工具、直接在结论里按契约拒答，旧报告里 result 为空
@@ -158,6 +181,9 @@ def rescore(report_path: str, data_path: str | None = None) -> dict:
                          "refusal_leak": leak, "refusal_leak_why": why})
             continue
         if case is None or not row.get("executed"):
+            if row.get("correct"):
+                # #237：判定与原报告不同就登记，不再静默（总分变了 changed 却为空）
+                changed.append({"id": row["id"], "before": row.get("correct"), "after": False})
             rows.append({"id": row["id"], "category": row["category"], "dataset": row.get("dataset"), "correct": False})
             continue
         if not row.get("actual_obj"):
