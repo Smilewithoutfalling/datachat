@@ -48,9 +48,9 @@
       "expect": "SIXTH WARD"
     },
     "m04": {
-      "code": "t = dfs['评论'].groupby('房源编号').size().sort_values(ascending=False).head(5); result = dfs['房源'].set_index('房源编号')['社区'].reindex(t.index)",
-      "raw_code": "t = dfs['评论'].groupby('listing_id').size().sort_values(ascending=False).head(5); result = dfs['房源'].set_index('id')['neighbourhood_cleansed'].reindex(t.index)",
-      "note": "有序 5 元组；并列时按 pandas 默认序，题面已要求按评论数降序",
+      "code": "t = dfs['评论'].groupby('房源编号').size().sort_values(ascending=False).head(5); result = dfs['房源'].set_index('房源编号')['社区'].reindex(t.index).tolist()",
+      "raw_code": "t = dfs['评论'].groupby('listing_id').size().sort_values(ascending=False).head(5); result = dfs['房源'].set_index('id')['neighbourhood_cleansed'].reindex(t.index).tolist()",
+      "note": "有序 5 元组（只比社区名序列，不带房源编号索引，#232）；并列时按 pandas 默认序，题面已要求按评论数降序",
       "expect": null
     },
     "m05": {

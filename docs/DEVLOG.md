@@ -12321,10 +12321,30 @@ S 11-25 授权小问题自定，按此口径执行。
 - 做法：设置页网格加第二行放保存条（`grid-template-rows: 1fr auto`，整页 `min-height: calc(100vh - 120px)`），保存条 `align-self: end` 仍保留 sticky；≤ 1024 单列时放第三行。
 - 测试：e2e f1 改完两个超时后断言保存条底边离窗口底 ≤ 48 px（贴底时实测 40 = 内容区下边距 24 + sticky 16）。首轮写成 < 40，CI 读数正好 40，红一次。
 
-## [264] 2026-12-04 版本号 0.1.4，发正式版（#230）· commit <待提交>
+## [264] 2026-12-04 版本号 0.1.4，发正式版（#230）· commit 5b55c9b（PR #231）
 
 - 回填：[263] = 9bd0fa3（PR #229）。
 
 - 来由：S 2026-12-04 15:52（北京）前端已改完，11-28 起暂缓的正式发版恢复；15:56 同意发 0.1.4。v0.1.3 之后 master 合入 29 个提交（U7 全套、N8、无障碍、深色模式、读屏 CI、设置页重排 + 关于与诊断）。
 - 做法：只改 `desktop/src-tauri/tauri.conf.json` 的 version 0.1.3 → 0.1.4（与 #171、#182 相同）。合并后从 master 跑 release.yml（正式版，含 licenses 闸门），再跑 update-e2e（old=v0.1.3，new=v0.1.4，endpoint=default）。
 - 不跑内网回归：v0.1.3 以来 app/ 只改了诊断接口、exec_timeout 透传、会话导出，分析链路未动，默认超时仍 20 秒。P14 仍挂账，不进本版。
+
+## [265] 2026-12-07 H1 判分假阴两处：m04 金标准去索引、比较器规则 26 条件标签同义（#232）· commit <待提交>
+
+- 回填：[264] = 5b55c9b（PR #231）。
+
+- 来由：12-05/12-07 S 跑 H1 两套基线（公开 40 题、S 的盲测 20 题，GLM-5.3 与内网 Qwen3.5 各一遍，code_sha12 c0179bf3c653）。逐题复核出两种「值全对、形态被扣」：
+  1. 公开 m04 ×3（两个模型都中）：题面只要社区名序列，金标准却是以房源编号为索引的 Series，模型给 RangeIndex 的 Series，`_strict_eq` 与放宽层都要求索引一致。
+  2. 盲测一题（题面不入库，S 只报形态）：两边都是 2 项、值逐项相同，索引是条件写法，金标准 `>0`/`=0`，模型 `大于0`/`等于0`，有一轮省掉共有的列名前缀，内网一遍里两轮是 dict。
+- 做法：
+  - m04：`answers_spec.json` 的 code 与 raw_code 末尾加 `.tolist()`，`verify_holdout.py --write` 重新生成 `answers.json`（只有 m04 两行变；questions_sha256 不变；answers.json sha256 前 12 位 ff6fce67f978 → a693983ffe75）。改成列表后，RangeIndex Series、旧的带编号 Series、带编号列的表三种都判对，顺序反了仍判错（`test_m04_gold_list_accepts_series_forms_and_keeps_order`）。
+  - 规则 26（`comparator._cond_keys`，在 `_series_eq` 的 `_mapping_eq` 之后）：两边**每个**标签都含比较符时，比较符同义归一（`>`/大于、`<`/小于、`>=`/≥/大于等于、`<=`/≤/小于等于、`=`/==/等于、`!=`/≠/不等于）；期望标签共享同一前缀、实际**全部**省掉时也认。比较符、阈值、前缀、值任一不同仍判错。dict 走现有 dict→Series 路径。
+  - c03 不改：多出的「未登记」是有意的缺失陷阱（题面「不含缺失记录」，金标准排除），是真失败。
+  - `.gitignore` 加 `holdout/data/`（Release 包解压进来后不能被 `git add -A` 带进去）。
+- 测试：`tests/test_comparator.py` 新增规则 26 九条（含反例：换比较符、换阈值、换前缀、只省一个前缀、值对调、无比较符的普通标签）和 m04 一条；comparator 三个测试文件 183 passed；holdout / verify / rescore_holdout / fingerprint 73 passed。
+- 离线重判（不调模型，`app/eval/rescore.py`）：
+  - GLM-5.3 公开 40 题三份报告：110 → 113/120，只翻 m04 ×3（错 → 对）。
+  - 历史报告误判检查：`rescore_ledger.py` 在 master 与本分支各跑一遍，15 份可重评报告、502 个题次，两边当前判定逐题相同，规则 26 没有让任何旧题翻转。
+- 指纹：comparator.py 归 A 组，code_sha12 c0179bf3c653 → 484ce5ed12fb，judge 指纹同变。模型输入没变，旧报告按上面的重判换算，不必重跑。
+- 读数换算（S 自报原始读数 + 本条改判）：内网 Qwen3.5 公开 40 题 109 → 112/120（93.3%）、pass^3 37/40；盲测 20 题待 S 用本版本机重判（预期 50 → 52/60）。
+- 未做：内网 202 题报告的重判（报告在内网，S 跑 `rescore_ledger.py` 只报翻转题号）。

@@ -57,6 +57,11 @@
      c) pandas 的 ExtensionArray / Index（如 .unique() 返回的 ArrowStringArray）按 list 处理。
 阶段 3：应拒答题由 is_refusal() 判定（"无法回答：<原因>"，原因至少 2 个字），不经过上面的规则。
 缺口 14b（2026-11-02 H 拍板）：应拒答题的越界检查，见 refusal_leak()。
+ 26. 条件分组标签（#232，2026-12-07）：两边索引都是"比较条件"写法、只差写法时归一：
+     比较符同义 `>`/`大于`、`<`/`小于`、`>=`/`≥`/`大于等于`、`<=`/`≤`/`小于等于`、`=`/`==`/`等于`、
+     `!=`/`≠`/`不等于`；另允许实际省掉期望标签共有的前缀（'降水量>0' ↔ '大于0'），
+     前缀只在期望**所有**标签共享、且实际**所有**标签都省掉时才认。
+     只在两边每个标签都含比较符时生效；比较符或右侧数字不同（'>0' vs '<0'、'≥0' vs '>0'）仍判错。
  24. result 是合法拒答、但 answer 仍给出了针对该问题的量化分析 → 判错。
      判据只有一条：answer 里出现 ≥2 个百分比。干净拒答实测 30 次回答，百分比全为 0；
      越界的那 3 次是 20/23/22 个。**不用比较词判错**（"最高/低于"在合法拒答里也有）。
@@ -733,12 +738,55 @@ def _is_time_index(idx) -> bool:
         return False
 
 
+# 规则 26：条件分组标签的比较符同义写法（#232）。长的写法排在前面，免得 '大于等于' 被拆成 '大于' + '等于'。
+_CMP_SYNONYMS = (
+    ("大于等于", "≥"), ("小于等于", "≤"), ("不等于", "≠"),
+    (">=", "≥"), ("<=", "≤"), ("!=", "≠"), ("==", "="),
+    ("大于", ">"), ("小于", "<"), ("等于", "="),
+)
+_CMP_OPS = "≥≤≠><="
+
+
+def _cmp_norm(x):
+    """'降水量大于0' → '降水量>0'；不含比较符时返回 None。"""
+    if not isinstance(x, str):
+        return None
+    s = re.sub(r"\s+", "", x)
+    for k, v in _CMP_SYNONYMS:
+        s = s.replace(k, v)
+    i = next((j for j, ch in enumerate(s) if ch in _CMP_OPS), -1)
+    return (s[:i], s[i:]) if i >= 0 and s[i:].lstrip(_CMP_OPS) else None
+
+
+def _cond_keys(a_idx, e_idx):
+    """两边都是条件标签时，返回 (实际键, 期望键)；否则 None。
+    键是"比较符+右侧"，前缀在两边相同、或实际全部省掉期望共有的前缀时才去掉。"""
+    na = [_cmp_norm(_py(x)) for x in a_idx]
+    ne = [_cmp_norm(_py(x)) for x in e_idx]
+    if not na or None in na or None in ne:
+        return None
+    pa = {p for p, _ in na}
+    pe = {p for p, _ in ne}
+    if len(pe) != 1:                         # 期望前缀各不相同：前缀不省，整串比
+        ka, ke = [p + r for p, r in na], [p + r for p, r in ne]
+    elif pa == pe or pa == {""}:             # 前缀相同，或实际全部省掉
+        ka, ke = [r for _, r in na], [r for _, r in ne]
+    else:
+        return None
+    if len(set(ka)) != len(ka) or len(set(ke)) != len(ke):
+        return None
+    return ka, ke
+
+
 def _series_eq(a: pd.Series, e: pd.Series, tol, ordered) -> bool:
     if len(a) != len(e):
         return False
     if _rank_eq(a, e):
         return True
     if _mapping_eq(dict(zip(a.index, a.values)), dict(zip(e.index, e.values)), tol, ordered):
+        return True
+    keys = _cond_keys(a.index, e.index)      # 规则 26
+    if keys is not None and _mapping_eq(dict(zip(keys[0], a.values)), dict(zip(keys[1], e.values)), tol, ordered):
         return True
     # 规则 6：两边都是时间索引（月末 Timestamp / Period / 'YYYY-MM'），标签写法不同 → 先按月份对齐
     if _is_time_index(a.index) and _is_time_index(e.index):

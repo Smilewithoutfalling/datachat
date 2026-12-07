@@ -38,8 +38,8 @@
       "note": "2023 全年 4014 条，第一名 1130 vs 第二名 530，差距够大｜算出：SIXTH WARD"
     },
     "m04": {
-      "ground_truth": "t = dfs['评论'].groupby('房源编号').size().sort_values(ascending=False).head(5); result = dfs['房源'].set_index('房源编号')['社区'].reindex(t.index)",
-      "note": "有序 5 元组；并列时按 pandas 默认序，题面已要求按评论数降序｜算出：房源编号\n25549565         SIXTH WARD\n10768745    FOURTEENTH WARD\n28722270        SECOND WARD\n28868857        SECOND WARD\n16531782    FOURTEENTH WARD\nName: 社区, dtype: str"
+      "ground_truth": "t = dfs['评论'].groupby('房源编号').size().sort_values(ascending=False).head(5); result = dfs['房源'].set_index('房源编号')['社区'].reindex(t.index).tolist()",
+      "note": "有序 5 元组（只比社区名序列，不带房源编号索引，#232）；并列时按 pandas 默认序，题面已要求按评论数降序｜算出：['SIXTH WARD', 'FOURTEENTH WARD', 'SECOND WARD', 'SECOND WARD', 'FOURTEENTH WARD']"
     },
     "m05": {
       "ground_truth": "j = dfs['评论'].merge(dfs['房源'][['房源编号','房型']], on='房源编号', how='left'); result = j['房型'].value_counts().idxmax()",

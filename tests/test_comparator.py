@@ -574,3 +574,67 @@ def test_rule16_missing_or_wrong_label_is_still_wrong():
     e = ("Wanshouxigong", "2016-02-08 02:00")
     assert not results_equal({"监测站": "Wanshouxigong", "PM2.5": "999.0", "备注": "除夕"}, e)  # 少一项
     assert not results_equal({"监测站": "Wanshouxigong", "监测时间": "2016-02-09 02:00", "PM2.5": 999.0}, e)
+
+
+# ---- 规则 26：条件分组标签的比较符同义写法（#232，2026-12-07）----
+# 盲测库一题三轮同样的假阴：两组均值逐值相同，只差索引写法（期望 '>0'/'=0'，模型 '大于0'/'等于0'，
+# 有一轮还省掉了期望标签共有的列名前缀；另两轮是 dict）。题面不入库，这里用中性标签复现形态。
+
+_COND_E = pd.Series([12.5, 30.1], index=["销量>100", "销量=100"])
+
+
+def test_rule26_chinese_comparison_words_match_symbols():
+    assert results_equal(pd.Series([12.5, 30.1], index=["销量大于100", "销量等于100"]), _COND_E)
+
+
+def test_rule26_actual_may_drop_shared_prefix():
+    assert results_equal(pd.Series([12.5, 30.1], index=["大于100", "等于100"], name="均值"), _COND_E)
+
+
+def test_rule26_dict_form_and_any_order():
+    assert results_equal({"销量大于100": 12.5, "销量等于100": 30.1}, _COND_E)
+    assert results_equal({"等于100": 30.1, "大于100": 12.5}, _COND_E)
+
+
+def test_rule26_compound_operators():
+    e = pd.Series([1.0, 2.0], index=["x>=5", "x<5"])
+    assert results_equal(pd.Series([1.0, 2.0], index=["x≥5", "x小于5"]), e)
+    assert results_equal(pd.Series([1.0, 2.0], index=["x大于等于5", "x < 5"]), e)
+
+
+def test_rule26_different_operator_or_threshold_is_wrong():
+    assert not results_equal(pd.Series([12.5, 30.1], index=["小于100", "等于100"]), _COND_E)
+    assert not results_equal(pd.Series([12.5, 30.1], index=["大于等于100", "等于100"]), _COND_E)
+    assert not results_equal(pd.Series([12.5, 30.1], index=["大于200", "等于100"]), _COND_E)
+
+
+def test_rule26_values_still_compared():
+    assert not results_equal(pd.Series([30.1, 12.5], index=["大于100", "等于100"]), _COND_E)
+    assert not results_equal(pd.Series([12.0, 30.1], index=["大于100", "等于100"]), _COND_E)
+
+
+def test_rule26_different_prefix_is_wrong():
+    """省前缀可以，换成别的列不行。"""
+    assert not results_equal(pd.Series([12.5, 30.1], index=["价格>100", "价格=100"]), _COND_E)
+
+
+def test_rule26_partial_prefix_drop_is_wrong():
+    """一个标签带前缀、一个不带，不认。"""
+    assert not results_equal(pd.Series([12.5, 30.1], index=["销量大于100", "等于100"]), _COND_E)
+
+
+def test_rule26_plain_labels_untouched():
+    """不含比较符的标签不走这条规则。"""
+    e = pd.Series([1.0, 2.0], index=["华东", "华北"])
+    assert not results_equal(pd.Series([1.0, 2.0], index=["东部", "北部"]), e)
+
+
+# ---- holdout m04（#232）：金标准改为社区名列表后，三种合理形态都判对，顺序错仍判错 ----
+
+def test_m04_gold_list_accepts_series_forms_and_keeps_order():
+    vals = ["SIXTH WARD", "FOURTEENTH WARD", "SECOND WARD", "SECOND WARD", "FOURTEENTH WARD"]
+    idx = [25549565, 10768745, 28722270, 28868857, 16531782]
+    assert results_equal(pd.Series(vals), vals)                                   # 本次三轮的实际形态
+    assert results_equal(pd.Series(vals, index=pd.Index(idx, name="房源编号")), vals)  # 旧金标准形态
+    assert results_equal(pd.DataFrame({"房源编号": idx, "社区": vals}), vals)
+    assert not results_equal(pd.Series(vals[::-1]), vals)
