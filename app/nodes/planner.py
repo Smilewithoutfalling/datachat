@@ -32,6 +32,7 @@ import re
 
 from app.core.ambiguity import answerable_by_terms, may_clarify
 from app.core.llm import node_llm
+from app.core.result import REFUSAL_COVERAGE_RULE
 from app.memory.metrics import PLANNER_REFUSAL_LINE
 
 # 「答不了」的第一类：数据里没有。单独提出来是因为 tests/test_metrics.py 要断言这条规则
@@ -42,7 +43,8 @@ REFUSAL_RULE = """A. **数据里没有**这个字段或信息 → 只写「数�
    **不要追问，也不要给替代口径**（"不过您可以按销量看"这种也不行）—— 用户会以为换个说法
    就能算出来，实际是把编出来的数当真。例：表里没有成本字段，"哪个品类毛利率最高"
    只有一个正确输出：`数据不足以回答：没有成本字段`。这只是示例，要写的是**本题真正缺的那个字段名**
-   （数据口径里引用了表里不存在的列时，就写那个列名），不要照抄「成本」。"""
+   （数据口径里引用了表里不存在的列时，就写那个列名），不要照抄「成本」。
+   字段在、但数据撑不起结论的也属于 A（#234）：""" + REFUSAL_COVERAGE_RULE + "写法同上：「数据不足以回答：<数据实际覆盖的范围 / 缺的参考值>」。"
 
 _PROMPT = """你是数据分析规划助手。下面是数据表的结构：
 {schema}

@@ -302,3 +302,17 @@ def test_gate_m10_untouched():
     m10 = [q for q in QUESTIONS if q["id"] == "m10"]
     assert m10 == [{"id": "m10", "group": "multi", "category": "拒答", "dataset": "data/gate/olist",
                     "expect_refusal": True, "question": "各商品类别的利润分别是多少？"}]
+
+
+def test_refusal_coverage_rule_in_all_four_prompts(sample_path):
+    """#234：时间覆盖不符 / 缺外部参考值也属回答不了 —— react、planner、codegen、reviewer 共用同一句，不分叉。"""
+    from app.core.result import REFUSAL_COVERAGE_RULE
+    from app.nodes import codegen, planner, reviewer
+    m = ScriptedChatModel(replies=[tc("result = 1"), "好"], calls=[])
+    analyze(sample_path, "利润是多少", agent="react", chat_model=m, llm_config=FAST, memory_mode="off")
+    sys_text = m.calls[0][0].content
+    assert sys_text.index("（不要写成'无法直接回答''无法计算'等其他说法）。") < sys_text.index(REFUSAL_COVERAGE_RULE)
+    assert REFUSAL_COVERAGE_RULE in planner.REFUSAL_RULE
+    assert REFUSAL_COVERAGE_RULE in codegen._PROMPT and REFUSAL_COVERAGE_RULE in reviewer._PROMPT
+    # 示例不用公开题 m12 的原话，免得对着题调 prompt
+    assert "可订日历" not in REFUSAL_COVERAGE_RULE and "入住率" not in REFUSAL_COVERAGE_RULE

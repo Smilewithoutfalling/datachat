@@ -22,7 +22,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 
 from app.config import ensure_dirs
-from app.core.result import chart_items, chart_note, format_result
+from app.core.result import REFUSAL_COVERAGE_RULE, chart_items, chart_note, format_result
 from app.memory.metrics import REACT_REFUSAL_LINE
 from app.tools.dataset import access_rule, copy_data, is_multi, load_data, describe_data
 from app.tools.persist import new_chart_path
@@ -263,6 +263,7 @@ def build_react_agent(df_path: str, checkpointer=None, sink=None, *, model=None,
         "仍然调用一次 run_python_on_data，代码为 result = '无法回答：<一句话原因>'（原因说明缺什么，"
         "写明具体缺的是哪个字段，如 '无法回答：数据中没有 <缺的字段名> 字段'），最终结论的第一行也必须原样以 '无法回答：' 开头"
         "（不要写成'无法直接回答''无法计算'等其他说法）。"
+        + REFUSAL_COVERAGE_RULE
         + (REACT_REFUSAL_LINE if metrics_block else "") +
         "如果问题需要图表，请务必出图。\n\n"
         + (f"{pairs_block}\n\n" if pairs_block else "") +
