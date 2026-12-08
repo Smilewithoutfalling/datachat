@@ -312,6 +312,8 @@ class EvalRunner:
             # P11：clarify 是 C-013 的出口信号，不进报告就只能靠「这轮有没有 executed」
             # 反推——clarify 后用户回答仍被反问时，分不清是信号没传还是模型没输出 CLARIFY。
             # 单轮记末轮（就是唯一那轮），多轮另存逐轮列表。**只记录，不参与判分。**
+            # #241：codegen 前确定性拦截的命中项（末轮）。只记录，不参与判分
+            "coverage_guard": list(getattr(res, "coverage_guard", []) or []),
             "clarify": turn_clarify[-1] if turn_clarify else False,
             "clarify_turns": turn_clarify if multi else [],
             # 记忆：模式取最后一轮（同一进程里不该变），历史体积取最后一轮（多轮里它最大），
