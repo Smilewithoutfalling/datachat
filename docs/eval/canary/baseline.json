@@ -14,7 +14,7 @@
  "agent": "react",
  "canary_sha12": "592b9f3baa7e",
  "code_sha12": "8117bbb25d0a",
- "judge_sha12": "289474f4d943",
+ "judge_sha12": "8f48f51bcbb7",
  "correct_per_run": [
   8,
   10,
@@ -310,5 +310,21 @@
     false
    ]
   }
+ },
+ "rescored_from": {
+  "created_before": "2026-11-24T08:49:21",
+  "judge_sha12_before": "289474f4d943",
+  "judge_commit": "d019439",
+  "rescore_commit": "04dc4b5",
+  "correct_per_run": [
+   8,
+   10,
+   10,
+   10,
+   10,
+   10
+  ],
+  "changed": [],
+  "note": "S 内网 2026-12-08：master 04dc4b5 用 app/eval/rescore.py 重判 11-24 六跑原始报告，逐跑 8/10/10/10/10/10，changed、skipped_no_obj、infra 全空。同一份模型输出，只换判分口径；除 judge_sha12 外字段与 --init 对重判报告的产出相同，故只改指纹，不改 passes/usage。"
  }
 }

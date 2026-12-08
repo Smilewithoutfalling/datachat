@@ -216,3 +216,10 @@ python run_eval.py --canary --oracle
    `flips` 长期不是 0 —— 看到 `flips = 2` 先看形态，再谈结论。
 
 11-24 已实锚：网关已换 OpenAI 标准回包 schema（探针证据见 DEVLOG [212]），基线已重立：usage_components=[tokens_in,tokens_out]，tokens_in 0.9503。
+
+## 12-08 judge 断代：只换指纹，不重跑
+
+`d019439`（#232 / PR #233）改 `comparator.py`，`judge_sha12 289474f4d943 → 8f48f51bcbb7`，#235 的 canary 三跑因此判 `STALE_BASELINE`（三跑本身 10/10 × 3、零翻转）。
+不拿 #235 分支跑出来的三跑重立（那是另一份代码的输出，会把 code 变化混进锚点）。S 内网 12-08 用 master `04dc4b5` 对 11-24 六跑原始报告 rescore：**8 / 10 / 10 / 10 / 10 / 10**，与基线记账逐跑一致，changed、skipped_no_obj、infra 全空。
+所以 `baseline.json` 只把 `judge_sha12` 改成 `8f48f51bcbb7`，加 `rescored_from` 记来源；`passes`、usage、`code_sha12`、`created` 不动。与 202 题锚点 v9 同一次断代（CHANGES C-025、DEVLOG [270]）。
+
