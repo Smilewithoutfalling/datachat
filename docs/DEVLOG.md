@@ -12329,7 +12329,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - 做法：只改 `desktop/src-tauri/tauri.conf.json` 的 version 0.1.3 → 0.1.4（与 #171、#182 相同）。合并后从 master 跑 release.yml（正式版，含 licenses 闸门），再跑 update-e2e（old=v0.1.3，new=v0.1.4，endpoint=default）。
 - 不跑内网回归：v0.1.3 以来 app/ 只改了诊断接口、exec_timeout 透传、会话导出，分析链路未动，默认超时仍 20 秒。P14 仍挂账，不进本版。
 
-## [265] 2026-12-07 H1 判分假阴两处：m04 金标准去索引、比较器规则 26 条件标签同义（#232）· commit <待提交>
+## [265] 2026-12-07 H1 判分假阴两处：m04 金标准去索引、比较器规则 26 条件标签同义（#232）· commit d019439
 
 - 回填：[264] = 5b55c9b（PR #231）。
 
@@ -12355,10 +12355,18 @@ S 11-25 授权小问题自定，按此口径执行。
 - 做法：`holdout/README.md` 新增一节：歧义题不标 `expect_refusal`，`ground_truth` 主流口径 + `alt` 其他口径（现有机制，`score_detail` 命中备选记 `alt:<层级>`），拒答判错；「结论说明了其他口径」暂不进判分。与应拒答的界线：数据里没有才拒答。出题规格同步（给 S 的本机文档）。
 - 不改代码，不改公开 40 题（其中没有歧义题）。S 盲测的 3 道歧义题由 S 本机改写 `alt` 后用 `app/eval/rescore.py` 重判，只报新分与翻转题号；旧读数照记并注明口径。
 
-## [268] 2026-12-07 rescore：负向题走 negative_verdict，未执行翻转不再静默（#237）· commit <待提交>
+## [268] 2026-12-07 rescore：负向题走 negative_verdict，未执行翻转不再静默（#237）· commit 8524f8a
 
 - 回填 [267] = 2b87f0f（PR #236，CI tests 47735908563）。
 - 现场：S 内网 202 题四份报告（nightly_flint、eval_v8_wf_state run1–3）rescore 每份 −7、changed 却为空；7 道 `expect_kind=clarify`（neg_001–006、ord_029）反问、未执行、无 actual_obj，进不了 B40 拒答通道，在未执行分支被静默判错。同构于 B40。
 - 改：`rescore()` 对 `case.expect_kind` 非空的题用报告行还原 res（answer/executed/result），调 runner 同一个 `negative_verdict`，判对后同 runner 过 `refusal_leak`；未执行分支判定与原报告不同时登记 changed。不改 judge/comparator/题库。
 - 测：新 `tests/test_rescore_negative.py` 5 条（反问保持对、探查后反问仍对、clarify 交了 result 判错并进 changed、impossible 须点名缺失对象、未执行普通题翻转进 changed）；rescore 三套 + negative 共 65 passed。`rescore_ledger.py` master(2b87f0f) vs 分支：15 份报告输出逐字节相同。全量交 CI。
 - #232 已关（评论 7474541268）：内网 202 题 + v8 锚点零翻转（S 手工还原 7 行后的读数）。
+
+## [269] 2026-12-08 评测锚点 v9：v8 三跑按新 judge 重判（C-025）· commit <待提交>
+
+- 回填 [265] = d019439（PR #233）、[268] = 8524f8a（PR #238，master CI tests 47771483702）。#235 分支上的 [266] 也回填了这两处，合并时以本条为准解冲突。
+- 来由：#233 改 comparator，`judge_sha12 289474f4d943 → 8f48f51bcbb7`。S 12-08 报：#235 的 202 闸门与 canary 都因此退 2（STALE_BASELINE），正式判定出不来。
+- 做法：不重跑，换尺子。S 内网 12-07 用 master 8524f8a 对 v8 三份原始报告 rescore = 194/196/194、changed 全空（#237 关闭评论 7475262728）。新 `docs/eval/baseline_v9.json` = v8 只改 `judge_sha12` 与说明（`rescored_from`），`nightly_gate.DEFAULT_BASELINE` 指 v9，`baselines.json` 加 v9，README / CHANGES C-025 / LEDGER 注记 21 同步。
+- 不做：canary 基线等 S 对 11-24 六跑原始报告 rescore 的读数，另提交（不用 #235 分支跑出来的三跑重立：那是另一份代码的输出，会把 code 变化混进锚点）。
+- 测：test_nightly_gate + test_tier_check 定向；全量交 CI。
