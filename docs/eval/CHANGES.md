@@ -1034,4 +1034,5 @@
 - **改前 / 改后**：同一份模型输出，194/196/194 → 194/196/194，逐题零翻转。
 - **覆盖范围**：202 题全部重判；`code_sha12 e11f8abc8a0a`、`evalset_sha12 672b52a3a6b0`、模型不变。
 - **断代**：`docs/eval/baseline_v9.json`（只改 `judge_sha12` 与说明字段，`rescored_from` 记来源），`nightly_gate.py` 默认基线指向 v9；`baselines.json` 加 `v9`。v8 读数与 v9 可直接相减（逐题相同）。
-- **未验证 / 未做**：canary 基线（`docs/eval/canary/baseline.json`）同样断代，需对 11-24 六跑原始报告用 master rescore，等 S 读数后另提交；rescore 只重判 judge 能判的部分，不覆盖 LLM judge（202 题门禁不用）。
+- **canary（12-08 补）**：S 内网用 master 04dc4b5 对 11-24 六跑 rescore = 8/10/10/10/10/10、changed 全空，`docs/eval/canary/baseline.json` 只改 `judge_sha12`（PR 见 DEVLOG [270]）。
+- **未验证 / 未做**：rescore 只重判 judge 能判的部分，不覆盖 LLM judge（202 题门禁不用）。

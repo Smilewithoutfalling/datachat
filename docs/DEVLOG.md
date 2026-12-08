@@ -12363,10 +12363,17 @@ S 11-25 授权小问题自定，按此口径执行。
 - 测：新 `tests/test_rescore_negative.py` 5 条（反问保持对、探查后反问仍对、clarify 交了 result 判错并进 changed、impossible 须点名缺失对象、未执行普通题翻转进 changed）；rescore 三套 + negative 共 65 passed。`rescore_ledger.py` master(2b87f0f) vs 分支：15 份报告输出逐字节相同。全量交 CI。
 - #232 已关（评论 7474541268）：内网 202 题 + v8 锚点零翻转（S 手工还原 7 行后的读数）。
 
-## [269] 2026-12-08 评测锚点 v9：v8 三跑按新 judge 重判（C-025）· commit <待提交>
+## [269] 2026-12-08 评测锚点 v9：v8 三跑按新 judge 重判（C-025）· commit 04dc4b5
 
 - 回填 [265] = d019439（PR #233）、[268] = 8524f8a（PR #238，master CI tests 47771483702）。#235 分支上的 [266] 也回填了这两处，合并时以本条为准解冲突。
 - 来由：#233 改 comparator，`judge_sha12 289474f4d943 → 8f48f51bcbb7`。S 12-08 报：#235 的 202 闸门与 canary 都因此退 2（STALE_BASELINE），正式判定出不来。
 - 做法：不重跑，换尺子。S 内网 12-07 用 master 8524f8a 对 v8 三份原始报告 rescore = 194/196/194、changed 全空（#237 关闭评论 7475262728）。新 `docs/eval/baseline_v9.json` = v8 只改 `judge_sha12` 与说明（`rescored_from`），`nightly_gate.DEFAULT_BASELINE` 指 v9，`baselines.json` 加 v9，README / CHANGES C-025 / LEDGER 注记 21 同步。
 - 不做：canary 基线等 S 对 11-24 六跑原始报告 rescore 的读数，另提交（不用 #235 分支跑出来的三跑重立：那是另一份代码的输出，会把 code 变化混进锚点）。
 - 测：test_nightly_gate + test_tier_check 定向；全量交 CI。
+
+## [270] 2026-12-08 canary 基线按新 judge 重判（C-025 续）· commit <待提交>
+
+- 回填 [269] = 04dc4b5（PR #239，CI tests 47959871314）。
+- S 内网 12-08 用 master 04dc4b5 rescore 11-24 六跑原始报告：8/10/10/10/10/10，changed、skipped_no_obj、infra 全空。`docs/eval/canary/baseline.json` 只改 `judge_sha12` 289474f4d943 → 8f48f51bcbb7，加 `rescored_from`；passes、usage、code_sha12 不动。没用 #235 三跑 `--init`（不同代码的输出）。CANARY.md 新节、CHANGES C-025 补一行。
+- 顺带记账：S 用 baseline_v9 对 #235 的 202 闸门补正式判定 GREEN（197/202，配对净退步 −1，进步 mul_005），简报 S 本机 outputs\gate_pr235_v9_brief.md。#235 仍不合（m12 0/3、新陷阱 0/15）。
+- 测：test_canary 定向；全量交 CI。
