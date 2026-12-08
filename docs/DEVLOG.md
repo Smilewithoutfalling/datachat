@@ -12403,4 +12403,5 @@ S 11-25 授权小问题自定，按此口径执行。
 - 阈值取 S 建议 70–80% 的下沿：202 题里 emp_007 / emp_018「2024 年离职了多少人」离职日期到 2024-09-29，覆盖 74.6%，金标准是照算。
 - 离线扫描（不调模型）：202 题逐轮过一遍，零拒答，5 题次只加披露（emp_007、emp_018、mem_006 第 1/8 轮、mem_007 第 3 轮）；H1 公开 40 题只拦 m12（题面「这些房源」点名了房源表，该表只有一次抓取日期）——这是点名表规则的副产品，不是对「可订 ≠ 入住」的判定，不算稳。
 - 测试：新 `tests/test_coverage_guard.py` 21 条（两类各正反例、开区间、裸数字、多表、字典有值、标准差不算标准）；本机 core_analyze / workflow / react_loop / memory_p8 / fingerprint / negative / refusal / metrics / clarify_spec 226 passed，assess_snapshot / eval_runner / report / server / snapshots 等 216 passed；全量交 CI。
+- 行为变化（CI 47973694116 抓到）：点名时段整段落在数据之外（覆盖 0）现在也在进模型前拒答。`test_rewrite_relative_month_uses_local_today` 里样例数据只到 2024 年，改写出「2026 年 10 月」→ 拒答，断言改为「拒答原因里的时段来自改写后的问题」（仍证明改写结果传到了后续环节）。
 - 合并前置（S 本机）：#241 验收 3–6（202 闸门对 v9、H1 公开 40×3 的 m12、另出新陷阱、canary）。读数回来前不合。

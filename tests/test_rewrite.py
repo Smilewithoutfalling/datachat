@@ -190,7 +190,10 @@ def test_rewrite_relative_month_uses_local_today(sample_path):
     m, log = model(js("2026年10月华北的销售额是多少"), [tc("result = 1"), "1"])
     r = run(sample_path, "上个月华北呢", m)
     assert "今天：2026-11-05" in log["rewrite"][0]
-    assert r.rewrite["changed"] is True and user_msg(log["analysis"][0]) == "2026年10月华北的销售额是多少"
+    # #241：样例数据只到 2024 年，改写出的「2026 年 10 月」整段不在数据里，coverage_guard 在进模型前拒答。
+    # 原断言（分析模型收到改写后的问题）改成：拒答原因里的时段来自改写后的问题，证明改写结果确实传给了后续环节
+    assert r.rewrite["changed"] is True and not log["analysis"]
+    assert r.answer.startswith("无法回答：") and "2026 年 10 月" in r.answer
     # 跨年：1 月的「上个月」是去年 12 月
     m, log = model(js("2025年12月华北的销售额是多少"), [tc("result = 1"), "1"])
     r = run(sample_path, "上个月华北呢", m, today=date(2026, 1, 15))
