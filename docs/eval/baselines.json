@@ -144,5 +144,21 @@
     "n": 202,
     "date": "2026-11-26",
     "note": "workflow+state 202 题三跑（E3 独立化：run-id 进 system 末尾、题序按 seed 打乱）。重立原因：第 3 步 S3-1 能力注入（codegen/reviewer prompt 由 CAPS 渲染）与多批产品功能进 A 组，v7 的 code_sha12（996020ad8a04）已不匹配现 master；题库（672b52a3a6b0）与 judge（289474f4d943）与 v7 相同——尺子没换，锚点随代码重钉。读数：194 / 196 / 194，中位 194，pass^3 191、不稳 7、全错 4。基线文件 docs/eval/baseline_v8.json，rules 用 B5 配对口径 max_paired_net_drop=6（issue #137 §9：nightly_gate 对 v8 自比 exit 0）。与 v7 读数不可相减（A 组代码变了），纵向对比从本条起算。"
+  },
+  "v9": {
+    "commit": "f77ad68",
+    "commit_note": "跑批树=PR #157 squash 后的 master f77ad68（与 #136 提交 69dcd02 同树，git diff 为空已核验）。三跑执行期间工作树 HEAD 因并行 #138 批从 69dcd02 移到 53ecc7e（只动 scripts/eval/canary.py、CANARY.md、测试与 DEVLOG，评测路径 app/ 与题库零触碰）；三份报告同 code_sha12 且与 master f77ad68 相同。",
+    "run_commit": "53ecc7e",
+    "code_sha12": "e11f8abc8a0a",
+    "code_all_sha12": "7602fcd64a1f",
+    "evalset_sha12": "672b52a3a6b0",
+    "rendered_set_sha12": null,
+    "judge_sha12": "8f48f51bcbb7",
+    "registry_sha12": "44136fa355b3",
+    "entry_sha12": "57a6706a2dbc",
+    "entry_note": "#136 给 run_eval.py 加了 --scope 子集硬规则（69dcd02）。不进 GATE_KEYS，只回答「两批分数差是不是因为换了入口脚本」。",
+    "n": 202,
+    "date": "2026-12-08",
+    "note": "v8 三跑同一份模型输出按新 judge 重判（只换尺子不重跑）：#232 / PR #233（d019439）改 comparator（m04 去索引、规则 26 比较符同义），judge_sha12 289474f4d943 → 8f48f51bcbb7；#237 / PR #238（8524f8a）修 rescore 负向题后，S 内网 12-07 重判三份 194/196/194、changed 全空，pass^3 191 不变。code/evalset/model 与 v8 相同，读数与 v8 逐题相同。基线文件 docs/eval/baseline_v9.json，CHANGES C-025。"
   }
 }

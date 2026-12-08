@@ -1,4 +1,4 @@
-# 评测系统入口（v8 稳态，2026-11-26 起）
+# 评测系统入口（v9 稳态，2026-12-08 起；v9 = v8 读数按新 judge 重判）
 
 > **基线是冻结的尺子。** 题库、gold、判分口径的改动一律先进 `BACKLOG.md` 的「下一轮」，
 > 攒够了一次性断代（新基线 + 说明）。不按单题断代，也不在日常跑批里改判据。
@@ -81,15 +81,15 @@ git pull
 python -m pip install -r requirements.txt
 
 python run_eval.py --agent workflow --memory state --no-fail \
-    --out outputs/nightly_v8.json
+    --out outputs/nightly_v9.json
 
 python scripts/eval/nightly_gate.py \
-    --report outputs/nightly_v8.json \
+    --report outputs/nightly_v9.json \
     --out outputs/nightly_brief.md
 echo "退出码=$?"
 ```
 
-（`--baseline` 不传默认就是 `docs/eval/baseline_v8.json`；要跟旧锚点比才需要显式传 `--baseline docs/eval/baseline_v7.json`。）
+（`--baseline` 不传默认就是 `docs/eval/baseline_v9.json`；要跟旧锚点比才需要显式传 `--baseline docs/eval/baseline_v8.json`（judge 不同，会退 2）。）
 
 | 退出码 | 意思 | 你做什么 |
 |---|---|---|
@@ -118,10 +118,10 @@ echo "退出码=$?"
 
 ## 判据是写死的
 
-锚点是 `docs/eval/baseline_v8.json`：v8 的 workflow+state 三跑（**194 / 196 / 194，取中位 194**，
-2026-11-26 内网三跑），`pass^3` 名单 **191** 道，**模型 `Qwen3.5-397B-A17B` / temp 0**；
-`code_sha12=e11f8abc8a0a`（第 3 步 S3-1 能力注入后的树），题库 `672b52a3a6b0` 与 judge
-`289474f4d943` 与 v7 相同——尺子没换，锚点随代码重钉。与 v7 读数不可相减（A 组代码变了），
+锚点是 `docs/eval/baseline_v9.json`：v8 的 workflow+state 三跑（**194 / 196 / 194，取中位 194**，
+2026-11-26 内网三跑）按 judge `8f48f51bcbb7` 重判（2026-12-08 起，C-025：同一份模型输出、三份 changed 全空、读数逐题不变），`pass^3` 名单 **191** 道，**模型 `Qwen3.5-397B-A17B` / temp 0**；
+`code_sha12=e11f8abc8a0a`（第 3 步 S3-1 能力注入后的树），题库 `672b52a3a6b0`；judge 由 v7/v8 的
+`289474f4d943` 换成 `8f48f51bcbb7`（#232 改 comparator）。与 v7 读数不可相减（A 组代码变了），
 纵向对比从 v8 条目起算，历史读数见 `baselines.json`。
 
 `scripts/eval/nightly_gate.py` **判红只看一条**：配对净退步 ≥ 6 —— 与基线同题配对，
@@ -165,9 +165,9 @@ PR #111 / B5）。理由：门禁分辨率就是噪声宽度 —— 同一个 ma
 - **只有断代才写 `CHANGES.md` 与 `LEDGER.md`。** 日常不进台账。
 - 尺子一动，旧基线立刻不可比：门禁会以退出码 2 明确报「先断代」，不会把差异算成回归。
 
-## 当前读数（v8，2026-11-26，内网三跑）
+## 当前读数（v9 = v8 三跑按 judge 8f48f51bcbb7 重判，2026-12-08）
 
-`code e11f8abc8a0a` / `evalset 672b52a3a6b0` / 模型 `Qwen3.5-397B-A17B`（temp 0）。
+`code e11f8abc8a0a` / `evalset 672b52a3a6b0` / `judge 8f48f51bcbb7` / 模型 `Qwen3.5-397B-A17B`（temp 0）。
 门禁对象 = workflow + state 三跑 **194 / 196 / 194（中位 194 = 96.0%）**，`pass^3` **191/202**；
 不稳 7 题（biz_014、ts_007、corr_001、inv_005、filt_003、inv_002、ord_027），三跑全错 4 题
 （mul_005、mem_006、mul_026、ord_030）。报告在 `outputs/eval_v8_wf_state_run{1,2,3}.json`。
@@ -240,7 +240,7 @@ CODEBUDDY_SAFE_DELETE_BULK_THRESHOLD=100000 pytest tests/ -q   # 2000+ 项 / 约
 | 改了什么 | 跑什么 | 规模 |
 |---|---|---|
 | `baselines.json` / `eval_ledger.py` | `test_ledger.py test_fingerprint.py test_replay.py test_report_adapter.py test_rescore_ledger.py test_tier_check.py` | 115 项 / 14s |
-| `baseline_v8.json` / `nightly_gate.py` | `test_nightly_gate.py test_tier_check.py` | 28 项 / 6s |
+| `baseline_v9.json` / `nightly_gate.py` | `test_nightly_gate.py test_tier_check.py` | 28 项 / 6s |
 | `run_eval.py`（入口 / `--scope` 子集规则） | `test_entrypoints.py` | 约 2 分钟 |
 | `app/eval/comparator.py` | `test_comparator.py` | — |
 | 题集 `app/eval/cases*.py` | `test_eval_cases.py` + `test_multi_cases.py test_memory_cases.py` | 12 分钟起 |

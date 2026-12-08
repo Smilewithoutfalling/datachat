@@ -670,6 +670,9 @@ eval-v2 的 3 跑里有 9 题翻转，逐条查下来 **2 题是尺子的问题�
 20. **读数表必须带 `agent=` 与 `memory_mode=`（2026-11-17，P1）。** 缺一个就不许贴。
     同一个"单轮正确率"在 react 与 workflow 上是两条不相交的线，`off` 与 `state` 是两种
     呈现方式而不是"有记忆 vs 没记忆" —— 三者混着看，得到的"涨了/崩了"全是假的。
+21. **v9（2026-12-08，C-025）：只换 judge，不重跑。** `judge_sha12 289474f4d943 → 8f48f51bcbb7`（#232 改 comparator）。
+    v8 三份报告按新 judge 重判 194/196/194、changed 全空，锚点改为 `baseline_v9.json`；v8 与 v9 读数逐题相同，可直接相减。
+    此后读数表的 judge 列以 `8f48f51bcbb7` 为准，旧 judge 的批次与新批次比之前先 rescore。
 <!-- NOTES:END -->
 
 ## 批次

@@ -1025,3 +1025,13 @@
 - **验证**：`tests/test_multi_cases.py` + `tests/test_clarify_spec.py` 48 passed；
   34 道多轮题的 oracle 跑批 `inherit 0/33 失败`、`exec 0/30`、`refusal 3/5`（refusal 的 3 处
   是 oracle 桩不会拒答，与本改动无关，`pr_oracle.json` 里同值）。
+
+## C-025 · 2026-12-08 · 判分口径换尺子后 v8 锚点重判为 v9（不重跑）
+
+- **状态**：已生效
+- **触发**：#232 / PR #233（`d019439`，DEVLOG [265]）改 `app/eval/comparator.py`：m04 金标准去索引、规则 26 比较符同义归一。`judge_sha12 289474f4d943 → 8f48f51bcbb7`，nightly_gate 与 canary 对旧基线一律退 2（`stale_baseline`）。12-07 S 内网 #235 闸门与 canary 都撞上。
+- **做法**：不重跑模型，只换尺子。#237 / PR #238（`8524f8a`，DEVLOG [268]）修好 rescore 负向题后，S 内网 2026-12-07 用 master `8524f8a` 对 v8 三份原始报告重判：`eval_v8_wf_state_run1/2/3` = **194 / 196 / 194**，`changed` 全为空；`nightly_flint` 195/202 同为空。pass^3 191、不稳 7、全错 4 名单不变。
+- **改前 / 改后**：同一份模型输出，194/196/194 → 194/196/194，逐题零翻转。
+- **覆盖范围**：202 题全部重判；`code_sha12 e11f8abc8a0a`、`evalset_sha12 672b52a3a6b0`、模型不变。
+- **断代**：`docs/eval/baseline_v9.json`（只改 `judge_sha12` 与说明字段，`rescored_from` 记来源），`nightly_gate.py` 默认基线指向 v9；`baselines.json` 加 `v9`。v8 读数与 v9 可直接相减（逐题相同）。
+- **未验证 / 未做**：canary 基线（`docs/eval/canary/baseline.json`）同样断代，需对 11-24 六跑原始报告用 master rescore，等 S 读数后另提交；rescore 只重判 judge 能判的部分，不覆盖 LLM judge（202 题门禁不用）。
