@@ -1,0 +1,372 @@
+{
+ "_comment": "#246：holdout40 公开题 c03 / t02 失败轮的 expected_obj / actual_obj，S 12-09 提供（#241 验收串 #242 批 outputs/holdout40_pr242_run{1,2,3}.json，judge 8f48f51bcbb7 下判 ANSWER_RESULT_MISMATCH）。只摘判分用的两个对象。",
+ "cases": [
+  {
+   "id": "c03",
+   "run": "run1",
+   "question": "各风向出现的记录数从多到少排列（不含缺失记录），画柱状图。",
+   "expected_obj": {
+    "kind": "series",
+    "index": [
+     "NE",
+     "ENE",
+     "NW",
+     "N",
+     "E",
+     "SW",
+     "NNE",
+     "NNW",
+     "WNW",
+     "ESE",
+     "SSW",
+     "SE",
+     "WSW",
+     "S",
+     "SSE",
+     "W"
+    ],
+    "index_names": [
+     "风向"
+    ],
+    "name": "count",
+    "values": [
+     43335,
+     34142,
+     32600,
+     30869,
+     29752,
+     28756,
+     28232,
+     25326,
+     24375,
+     24220,
+     22563,
+     20074,
+     20040,
+     19405,
+     17694,
+     17563
+    ]
+   },
+   "actual_obj": {
+    "kind": "series",
+    "index": [
+     "NE",
+     "ENE",
+     "NW",
+     "N",
+     "E",
+     "SW",
+     "NNE",
+     "NNW",
+     "WNW",
+     "ESE",
+     "SSW",
+     "SE",
+     "WSW",
+     "S",
+     "SSE",
+     "W",
+     "未登记"
+    ],
+    "index_names": [
+     "风向"
+    ],
+    "name": "count",
+    "values": [
+     43335,
+     34142,
+     32600,
+     30869,
+     29752,
+     28756,
+     28232,
+     25326,
+     24375,
+     24220,
+     22563,
+     20074,
+     20040,
+     19405,
+     17694,
+     17563,
+     1822
+    ]
+   }
+  },
+  {
+   "id": "c03",
+   "run": "run2",
+   "question": "各风向出现的记录数从多到少排列（不含缺失记录），画柱状图。",
+   "expected_obj": {
+    "kind": "series",
+    "index": [
+     "NE",
+     "ENE",
+     "NW",
+     "N",
+     "E",
+     "SW",
+     "NNE",
+     "NNW",
+     "WNW",
+     "ESE",
+     "SSW",
+     "SE",
+     "WSW",
+     "S",
+     "SSE",
+     "W"
+    ],
+    "index_names": [
+     "风向"
+    ],
+    "name": "count",
+    "values": [
+     43335,
+     34142,
+     32600,
+     30869,
+     29752,
+     28756,
+     28232,
+     25326,
+     24375,
+     24220,
+     22563,
+     20074,
+     20040,
+     19405,
+     17694,
+     17563
+    ]
+   },
+   "actual_obj": {
+    "kind": "series",
+    "index": [
+     "NE",
+     "ENE",
+     "NW",
+     "N",
+     "E",
+     "SW",
+     "NNE",
+     "NNW",
+     "WNW",
+     "ESE",
+     "SSW",
+     "SE",
+     "WSW",
+     "S",
+     "SSE",
+     "W",
+     "未登记"
+    ],
+    "index_names": [
+     "风向"
+    ],
+    "name": "count",
+    "values": [
+     43335,
+     34142,
+     32600,
+     30869,
+     29752,
+     28756,
+     28232,
+     25326,
+     24375,
+     24220,
+     22563,
+     20074,
+     20040,
+     19405,
+     17694,
+     17563,
+     1822
+    ]
+   }
+  },
+  {
+   "id": "c03",
+   "run": "run3",
+   "question": "各风向出现的记录数从多到少排列（不含缺失记录），画柱状图。",
+   "expected_obj": {
+    "kind": "series",
+    "index": [
+     "NE",
+     "ENE",
+     "NW",
+     "N",
+     "E",
+     "SW",
+     "NNE",
+     "NNW",
+     "WNW",
+     "ESE",
+     "SSW",
+     "SE",
+     "WSW",
+     "S",
+     "SSE",
+     "W"
+    ],
+    "index_names": [
+     "风向"
+    ],
+    "name": "count",
+    "values": [
+     43335,
+     34142,
+     32600,
+     30869,
+     29752,
+     28756,
+     28232,
+     25326,
+     24375,
+     24220,
+     22563,
+     20074,
+     20040,
+     19405,
+     17694,
+     17563
+    ]
+   },
+   "actual_obj": {
+    "kind": "series",
+    "index": [
+     "NE",
+     "ENE",
+     "NW",
+     "N",
+     "E",
+     "SW",
+     "NNE",
+     "NNW",
+     "WNW",
+     "ESE",
+     "SSW",
+     "SE",
+     "WSW",
+     "S",
+     "SSE",
+     "W",
+     "未登记"
+    ],
+    "index_names": [
+     "风向"
+    ],
+    "name": "count",
+    "values": [
+     43335,
+     34142,
+     32600,
+     30869,
+     29752,
+     28756,
+     28232,
+     25326,
+     24375,
+     24220,
+     22563,
+     20074,
+     20040,
+     19405,
+     17694,
+     17563,
+     1822
+    ]
+   }
+  },
+  {
+   "id": "t02",
+   "run": "run2",
+   "question": "PM2.5 浓度最高的那条记录，出现在哪个监测站、哪个时刻？给出站名和时刻（精确到小时）。",
+   "expected_obj": {
+    "kind": "tuple",
+    "data": [
+     {
+      "kind": "value",
+      "data": "Wanshouxigong"
+     },
+     {
+      "kind": "value",
+      "data": "2016-02-08 02:00"
+     }
+    ]
+   },
+   "actual_obj": {
+    "kind": "dict",
+    "data": [
+     [
+      "监测站",
+      {
+       "kind": "value",
+       "data": "Wanshouxigong"
+      }
+     ],
+     [
+      "监测时间",
+      {
+       "kind": "value",
+       "data": "2016/2/8 2时"
+      }
+     ],
+     [
+      "PM2.5",
+      {
+       "kind": "value",
+       "data": 999.0
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "t02",
+   "run": "run3",
+   "question": "PM2.5 浓度最高的那条记录，出现在哪个监测站、哪个时刻？给出站名和时刻（精确到小时）。",
+   "expected_obj": {
+    "kind": "tuple",
+    "data": [
+     {
+      "kind": "value",
+      "data": "Wanshouxigong"
+     },
+     {
+      "kind": "value",
+      "data": "2016-02-08 02:00"
+     }
+    ]
+   },
+   "actual_obj": {
+    "kind": "dict",
+    "data": [
+     [
+      "监测站",
+      {
+       "kind": "value",
+       "data": "Wanshouxigong"
+      }
+     ],
+     [
+      "监测时间",
+      {
+       "kind": "value",
+       "data": "2016-02-08 02时"
+      }
+     ],
+     [
+      "PM2.5",
+      {
+       "kind": "value",
+       "data": 999.0
+      }
+     ]
+    ]
+   }
+  }
+ ]
+}
