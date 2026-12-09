@@ -289,7 +289,7 @@ def _run(em, res, tracker, dataset, question, *, agent, llm_config, chat_model, 
                        case_id=case_id)
     # #241：缺外部参考值 / 时段覆盖不足，进模型之前确定性拒答；没命中时什么都不做
     from app.core import coverage_guard
-    guard = coverage_guard.check(question, df, notes_text)
+    guard = coverage_guard.check(question, df, notes_text, today=today)
     if guard.hits:
         res.coverage_guard = list(guard.hits)
     if guard.refusal:

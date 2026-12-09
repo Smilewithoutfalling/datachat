@@ -4,6 +4,7 @@
 """
 import pandas as pd
 import pytest
+from datetime import date
 
 from app.core import coverage_guard as G
 
@@ -155,3 +156,63 @@ def test_pollutant_names_and_counts_are_not_reference_values():
     assert G.check("SO2 浓度达标线以下的小时占比？", df).refusal
     # 真给了数值仍照用
     assert G.check("PM2.5 超过 75 的小时数占比是多少？（按 75 作为限值）", df).refusal is None
+
+
+# ------------------------------------------- #241 验收 1：未命中 / 只披露时模型输入不变
+import inspect  # noqa: E402
+
+from app.core import service  # noqa: E402
+
+
+def _capture_inputs(monkeypatch, tmp_path, question, agent, guard_off):
+    seen = []
+
+    def fake(*args, **kwargs):
+        res = args[1]
+        names = list(inspect.signature(real[agent]).parameters)
+        bound = dict(zip(names, args)) | kwargs
+        seen.append({k: (v.to_csv() if isinstance(v, pd.DataFrame) else repr(v))
+                     for k, v in bound.items()
+                     if k not in ("em", "res", "tracker", "cfg", "chat_model", "memory")})
+        res.answer, res.executed = "答案", True
+        yield from ()
+
+    real = {"workflow": service._run_workflow, "react": service._run_react}
+    monkeypatch.setattr(service, "_run_workflow" if agent == "workflow" else "_run_react", fake)
+    if guard_off:
+        monkeypatch.setattr(G, "check", lambda *a, **k: G.Verdict())
+    p = tmp_path / "orders.csv"
+    pd.DataFrame({"下单日期": pd.date_range("2024-01-01", "2024-12-31").strftime("%Y-%m-%d"),
+                  "金额": 1.0}).to_csv(p, index=False)
+    r = service.analyze(str(p), question, agent=agent, chat_model=object(), memory_mode="off", rewrite=False)
+    return seen, r
+
+
+@pytest.mark.parametrize("agent", ["workflow", "react"])
+@pytest.mark.parametrize("question", ["2024 年的总金额是多少？", "最近 500 天的金额趋势如何？"])
+def test_guard_miss_or_disclose_leaves_model_inputs_identical(monkeypatch, tmp_path, agent, question):
+    with monkeypatch.context() as m:
+        on, r_on = _capture_inputs(m, tmp_path, question, agent, guard_off=False)
+    with monkeypatch.context() as m:
+        off, _ = _capture_inputs(m, tmp_path, question, agent, guard_off=True)
+    assert on and on == off
+    assert r_on.answer.startswith("答案")
+    assert ("500 天" in question) == (r_on.answer != "答案")   # 只披露：模型输入不变，结论末尾补覆盖说明
+
+
+# ------------------------------------------- #241 验收 1：未来日历
+def _calendar(start, days):
+    return pd.DataFrame({"日期": pd.date_range(start, periods=days).strftime("%Y-%m-%d"), "可订": True})
+
+
+def test_past_question_on_all_future_calendar_is_refused():
+    df = _calendar("2027-01-01", 365)
+    v = G.check("过去一年实际的平均入住率是多少？", df, today=date(2026, 12, 9))
+    assert v.refusal and "今天" in v.refusal and v.hits[0]["kind"] == "future"
+
+
+def test_future_calendar_without_past_wording_or_with_past_axis_passes():
+    fut = _calendar("2027-01-01", 365)
+    assert G.check("未来一个月可订天数是多少？", fut, today=date(2026, 12, 9)).refusal is None
+    both = {"日历": fut, "订单": _calendar("2025-12-01", 365)}
+    assert G.check("过去一年的订单量是多少？", both, today=date(2026, 12, 9)).refusal is None

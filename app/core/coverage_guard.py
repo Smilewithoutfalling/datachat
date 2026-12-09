@@ -257,11 +257,36 @@ def check_reference(question: str, data, notes_text: str = "") -> Verdict:
     return v
 
 
-def check(question: str, data, notes_text: str = "") -> Verdict:
-    """先判外部参考值（硬拒答），再判时段覆盖。都没命中 → 空 Verdict，调用方什么都不做。"""
+# 题面问已经发生的事（#241 验收 1「未来日历」）
+_PAST = re.compile(r"过去|历史|实际|以往|曾经|已经|已入住|已成交|去年|上个?月|上一年")
+
+
+def check_future(question: str, data, today: date | None = None) -> Verdict:
+    """题面问过去 / 实际发生的事，而候选时间轴全部晚于今天（计划表、可订日历）→ 按覆盖 0 拒答。"""
+    v = Verdict()
+    if not _PAST.search(question):
+        return v
+    axes = _axes(data, question)
+    today = today or date.today()
+    if not axes or any(ax[2] <= today for ax in axes):
+        return v
+    tname, col, lo, hi = min(axes, key=lambda a: a[2])
+    where = f"{tname}.{col}" if tname else col
+    v.hits.append({"kind": "future", "axis": where, "min": lo.isoformat(), "max": hi.isoformat(),
+                   "today": today.isoformat(), "coverage": 0.0})
+    v.refusal = (f"无法回答：题目问的是已经发生的情况，但数据的时间列（{where}）是 {lo.isoformat()} 至 "
+                 f"{hi.isoformat()}，全部在今天（{today.isoformat()}）之后，是计划或可订日期，不是实际记录。")
+    return v
+
+
+def check(question: str, data, notes_text: str = "", today: date | None = None) -> Verdict:
+    """先判外部参考值（硬拒答），再判未来日历，最后判时段覆盖。都没命中 → 空 Verdict，调用方什么都不做。"""
     if not question or not question.strip():
         return Verdict()
     ref = check_reference(question, data, notes_text)
     if ref.refusal:
         return ref
+    fut = check_future(question, data, today)
+    if fut.refusal:
+        return fut
     return check_time(question, data)
