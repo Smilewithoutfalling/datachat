@@ -134,3 +134,24 @@ def test_standard_deviation_is_not_a_standard(food):
 
 def test_empty_question():
     assert G.check("", pd.DataFrame()).hits == []
+
+
+# ---------------------------------------------------------------- #243 加固
+def _hourly(start_day, days):
+    rows = [f"{d.year}/{d.month}/{d.day} {h}" for d in pd.date_range(start_day, periods=days) for h in range(24)]
+    return pd.DataFrame({"监测时间": rows, "PM2.5": [1.0] * len(rows)})
+
+
+def test_hour_only_timestamps_form_a_time_axis():
+    df = _hourly("2015-01-01", 40)
+    v = G.check("2015 年全年的 PM2.5 均值是多少？", df)
+    assert v.refusal and "监测时间" in v.refusal
+    assert G.check("2015 年 1 月的 PM2.5 均值是多少？", df).refusal is None
+
+
+def test_pollutant_names_and_counts_are_not_reference_values():
+    df = _hourly("2015-01-01", 3)
+    assert G.check("8 个站点里 PM2.5 超过限值的小时占比是多少？", df).refusal
+    assert G.check("SO2 浓度达标线以下的小时占比？", df).refusal
+    # 真给了数值仍照用
+    assert G.check("PM2.5 超过 75 的小时数占比是多少？（按 75 作为限值）", df).refusal is None

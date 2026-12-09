@@ -30,7 +30,35 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from app.tools.schema import _date_range
+import pandas as pd
+
+from app.tools.schema import DATE_SAMPLE, DATE_SHARE, _date_range
+
+# schema 的日期形态要求时间带冒号；空气质量这类「2013/3/1 0」（只有小时）它不认，整表拿不到时间轴（#243）。
+# 这里只给拦截用一个更宽的形态，不改 schema（那边的时间范围进界面，改了会动资产卡）。
+_LOOSE_DATE = re.compile(r"^\s*(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:[ T]\d{1,2}(?::\d{2}(?::\d{2}(?:\.\d+)?)?)?时?)?\s*$")
+# 污染物 / 化学式里的数字不是参考值（「PM2.5」「SO2」），计数量词前的数字也不是（「12 个监测站」）（#243）
+_CHEM = re.compile(r"PM\s*2\.5|PM\s*10|SO2|NO2|NOx|O3|CO2|CH4|N2O|H2S|NH3", re.IGNORECASE)
+_COUNT_AFTER = re.compile(r"\s*(?:个|家|种|位|名|条|座|所|处|项|只|套|间|户|类|组|批|轮|次)")
+
+
+def _axis_range(s):
+    r = _date_range(s)
+    if r or pd.api.types.is_numeric_dtype(s) or pd.api.types.is_bool_dtype(s):
+        return r
+    v = s.dropna()
+    if not len(v):
+        return None
+    head = v.head(DATE_SAMPLE).astype(str)
+    if head.map(lambda x: bool(_LOOSE_DATE.match(x))).mean() < DATE_SHARE:
+        return None
+    parts = pd.Series(v.unique()).astype(str).str.extract(_LOOSE_DATE).dropna().astype(int)
+    y, m, d = parts[0], parts[1], parts[2]
+    key = (y * 10000 + m * 100 + d)[(m >= 1) & (m <= 12) & (d >= 1) & (d <= 31)]
+    if not len(key):
+        return None
+    fmt = lambda k: f"{k // 10000:04d}-{k // 100 % 100:02d}-{k % 100:02d}"   # noqa: E731
+    return fmt(int(key.min())), fmt(int(key.max()))
 
 COVERAGE_MIN = 0.70     # 时段内数据跨度 / 时段长度 低于这个比例 → 撑不起「完整时段」的承诺（S：70–80% 保守起步；取下沿，
                         # 202 题里 emp_007「2024 年离职了多少人」数据到 9 月底，覆盖 74.6%，金标准是照算）
@@ -139,7 +167,7 @@ def _axes(data, question: str) -> list[tuple[str, str, date, date]]:
     for tname, df in tables:
         for c in df.columns:
             try:
-                r = _date_range(df[c])
+                r = _axis_range(df[c])
             except Exception:  # noqa: BLE001  判不了就当不是日期列
                 r = None
             if r:
@@ -191,7 +219,10 @@ def check_time(question: str, data) -> Verdict:
 # ---------------------------------------------------------------- 外部参考值
 def _non_year_numbers(question: str) -> list[str]:
     out = []
+    question = _CHEM.sub(" ", question)
     for mt in _NUM.finditer(question):
+        if _COUNT_AFTER.match(question, mt.end()):
+            continue
         tok, tail = mt.group(0), question[mt.end():mt.end() + 2]
         if re.fullmatch(r"(?:19|20)\d{2}", tok) and (tail.startswith("年") or tail[:1] in ("Q", "q", "-", "/")):
             continue
