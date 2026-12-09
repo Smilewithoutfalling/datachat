@@ -1,4 +1,4 @@
-"""nightly 回归门禁：把一次 workflow+state 全量跑批与基线（v9 起，DEFAULT_BASELINE 指向 baseline_v9.json；旧基线文件仍可直接 --baseline 传入）比。
+"""nightly 回归门禁：把一次 workflow+state 全量跑批与基线（v10 起，DEFAULT_BASELINE 指向 baseline_v10.json；旧基线文件仍可直接 --baseline 传入）比。
 
 ## 它回答什么
 
@@ -58,7 +58,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
-DEFAULT_BASELINE = os.path.join("docs", "eval", "baseline_v9.json")
+DEFAULT_BASELINE = os.path.join("docs", "eval", "baseline_v10.json")
 DEFAULT_REPORT = os.path.join("outputs", "nightly_v7.json")
 
 # 判红阈值。**写死在代码里，不从环境变量读** —— 能随手改的门槛等于没有门槛。

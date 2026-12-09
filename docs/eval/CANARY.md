@@ -217,6 +217,11 @@ python run_eval.py --canary --oracle
 
 11-24 已实锚：网关已换 OpenAI 标准回包 schema（探针证据见 DEVLOG [212]），基线已重立：usage_components=[tokens_in,tokens_out]，tokens_in 0.9503。
 
+## 12-09 judge 再断代：只换指纹，不重跑
+
+`ffa7e26`（#246 / PR #247）改 `comparator.py`，`judge_sha12 8f48f51bcbb7 → 656dbc60b1cb`。S 本机 12-09 用 master `ffa7e26` 对 11-24 六跑原始报告 rescore：**8 / 10 / 10 / 10 / 10 / 10**，零翻转、零 infra。
+`baseline.json` 只改 `judge_sha12`，`rescored_from` 改记本次，上一次（12-08）的记录移进 `rescored_from.previous`；`passes`、usage、`code_sha12`、`created` 不动。与 202 题锚点 v10 同一次断代（CHANGES C-026）。
+
 ## 12-08 judge 断代：只换指纹，不重跑
 
 `d019439`（#232 / PR #233）改 `comparator.py`，`judge_sha12 289474f4d943 → 8f48f51bcbb7`，#235 的 canary 三跑因此判 `STALE_BASELINE`（三跑本身 10/10 × 3、零翻转）。

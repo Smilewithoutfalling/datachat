@@ -1,4 +1,4 @@
-# 评测系统入口（v9 稳态，2026-12-08 起；v9 = v8 读数按新 judge 重判）
+# 评测系统入口（v10 稳态，2026-12-09 起；v10 = v8 读数按 judge 656dbc60b1cb 重判）
 
 > **基线是冻结的尺子。** 题库、gold、判分口径的改动一律先进 `BACKLOG.md` 的「下一轮」，
 > 攒够了一次性断代（新基线 + 说明）。不按单题断代，也不在日常跑批里改判据。
@@ -89,7 +89,7 @@ python scripts/eval/nightly_gate.py \
 echo "退出码=$?"
 ```
 
-（`--baseline` 不传默认就是 `docs/eval/baseline_v9.json`；要跟旧锚点比才需要显式传 `--baseline docs/eval/baseline_v8.json`（judge 不同，会退 2）。）
+（`--baseline` 不传默认就是 `docs/eval/baseline_v10.json`；要跟旧锚点比才需要显式传 `--baseline docs/eval/baseline_v9.json` 等（judge 不同，会退 2）。）
 
 | 退出码 | 意思 | 你做什么 |
 |---|---|---|
@@ -118,7 +118,7 @@ echo "退出码=$?"
 
 ## 判据是写死的
 
-锚点是 `docs/eval/baseline_v9.json`：v8 的 workflow+state 三跑（**194 / 196 / 194，取中位 194**，
+锚点是 `docs/eval/baseline_v10.json`（v9 再按 judge 656dbc60b1cb 重判，读数逐题相同，C-026）：v8 的 workflow+state 三跑（**194 / 196 / 194，取中位 194**，
 2026-11-26 内网三跑）按 judge `8f48f51bcbb7` 重判（2026-12-08 起，C-025：同一份模型输出、三份 changed 全空、读数逐题不变），`pass^3` 名单 **191** 道，**模型 `Qwen3.5-397B-A17B` / temp 0**；
 `code_sha12=e11f8abc8a0a`（第 3 步 S3-1 能力注入后的树），题库 `672b52a3a6b0`；judge 由 v7/v8 的
 `289474f4d943` 换成 `8f48f51bcbb7`（#232 改 comparator）。与 v7 读数不可相减（A 组代码变了），
@@ -240,7 +240,7 @@ CODEBUDDY_SAFE_DELETE_BULK_THRESHOLD=100000 pytest tests/ -q   # 2000+ 项 / 约
 | 改了什么 | 跑什么 | 规模 |
 |---|---|---|
 | `baselines.json` / `eval_ledger.py` | `test_ledger.py test_fingerprint.py test_replay.py test_report_adapter.py test_rescore_ledger.py test_tier_check.py` | 115 项 / 14s |
-| `baseline_v9.json` / `nightly_gate.py` | `test_nightly_gate.py test_tier_check.py` | 28 项 / 6s |
+| `baseline_v10.json` / `nightly_gate.py` | `test_nightly_gate.py test_tier_check.py` | 28 项 / 6s |
 | `run_eval.py`（入口 / `--scope` 子集规则） | `test_entrypoints.py` | 约 2 分钟 |
 | `app/eval/comparator.py` | `test_comparator.py` | — |
 | 题集 `app/eval/cases*.py` | `test_eval_cases.py` + `test_multi_cases.py test_memory_cases.py` | 12 分钟起 |

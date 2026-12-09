@@ -1036,3 +1036,13 @@
 - **断代**：`docs/eval/baseline_v9.json`（只改 `judge_sha12` 与说明字段，`rescored_from` 记来源），`nightly_gate.py` 默认基线指向 v9；`baselines.json` 加 `v9`。v8 读数与 v9 可直接相减（逐题相同）。
 - **canary（12-08 补）**：S 内网用 master 04dc4b5 对 11-24 六跑 rescore = 8/10/10/10/10/10、changed 全空，`docs/eval/canary/baseline.json` 只改 `judge_sha12`（PR 见 DEVLOG [270]）。
 - **未验证 / 未做**：rescore 只重判 judge 能判的部分，不覆盖 LLM judge（202 题门禁不用）。
+
+## C-026 · 2026-12-09 · judge 再换尺子：v9 → v10、canary 同步断代（不重跑）
+
+- **状态**：已生效
+- **触发**：#246 / PR #247（`ffa7e26`，DEVLOG [274]）改 `app/eval/comparator.py`：规则 25 时间归一认小时后带「时 / 点」（H1 t02：'2016/2/8 2时'）；新增规则 27，实际多出缺失值桶行（'未登记' / NaN 标签……）而期望没有时去掉再比（H1 c03）。`judge_sha12 8f48f51bcbb7 → 656dbc60b1cb`；evalset `672b52a3a6b0` 不变。
+- **做法**：不重跑模型，只换尺子。S 本机 2026-12-09 用 master `ffa7e26` 重判基线自己的九跑：`eval_v8_wf_state_run1/2/3` = **194 / 196 / 194**；canary 11-24 六跑 = **8 / 10 / 10 / 10 / 10 / 10**。九跑零翻转、零 infra、bank_drift 全 None。
+- **改前 / 改后**：同一份模型输出，读数逐题相同。
+- **影响面核对**：#241 批 H1 40×3 由 39/37/37 变为 40/39/39，只有 c03、t02 翻转；#241 批 202 闸门 197/202 不变；canary 六跑（#235×3 + #242×3）不变。
+- **断代**：新 `docs/eval/baseline_v10.json`（v9 只改 `judge_sha12`、版本、说明与 `rescored_from`），`nightly_gate.py` 默认基线指向 v10；`baselines.json` 加 `v10`；`docs/eval/canary/baseline.json` 只改 `judge_sha12`，`rescored_from` 更新，上一次断代记录保留在 `previous`。
+- **未验证 / 未做**：rescore 只重判 judge 能判的部分，不覆盖 LLM judge。
