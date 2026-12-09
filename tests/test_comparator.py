@@ -1,3 +1,4 @@
+import pytest
 import math
 
 import numpy as np
@@ -638,3 +639,47 @@ def test_m04_gold_list_accepts_series_forms_and_keeps_order():
     assert results_equal(pd.Series(vals, index=pd.Index(idx, name="房源编号")), vals)  # 旧金标准形态
     assert results_equal(pd.DataFrame({"房源编号": idx, "社区": vals}), vals)
     assert not results_equal(pd.Series(vals[::-1]), vals)
+
+
+# ---- #246：小时后带中文「时 / 点」（2026-12-09，holdout t02 #241 验收串 r2/r3 现场）----
+
+def test_time_with_chinese_hour_suffix():
+    """r1 写 '2016/2/8 2:00' 判对，r2/r3 写 '2016/2/8 2时' 判错：同一时刻、同样形状。"""
+    assert results_equal("2016/2/8 2时", "2016-02-08 02:00")
+    assert results_equal("2016-02-08 2点", pd.Timestamp("2016-02-08 02:00:00"))
+    assert results_equal("2016/2/8 2时30分", "2016-02-08 02:30")
+    e = ("Dongsi", "2016-02-08 02:00")
+    for t in ("2016/2/8 2:00", "2016/2/8 2时"):
+        assert results_equal({"监测站": "Dongsi", "监测时间": t, "PM2.5": 512.0}, e), t
+
+
+def test_chinese_hour_suffix_keeps_real_differences():
+    assert not results_equal("2016/2/8 3时", "2016-02-08 02:00")
+    assert not results_equal("2016/2/8 2时30分", "2016-02-08 02:00")
+    assert not results_equal({"监测站": "Dongsi", "监测时间": "2016/2/8 3时", "PM2.5": 512.0},
+                             ("Dongsi", "2016-02-08 02:00"))
+
+
+# ---- 规则 27（#246）：缺失值桶行（2026-12-09，holdout c03 #241 验收串现场）----
+
+def _wind(extra=None):
+    idx = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+    vals = list(range(43335, 43335 - 16 * 1000, -1000))
+    s = pd.Series(vals, index=idx)
+    if extra is not None:
+        s = pd.concat([s, pd.Series([1822], index=[extra])])
+    return s
+
+
+@pytest.mark.parametrize("extra", ["未登记", "未知", float("nan"), None])
+def test_extra_missing_bucket_row_is_dropped(extra):
+    """c03：16 个命名风向逐值全等，实际尾部多一行「未登记 = 1822」。"""
+    assert results_equal(_wind(extra), _wind())
+
+
+def test_missing_bucket_rule_keeps_real_differences():
+    assert not results_equal(_wind("其他"), _wind())                 # 「其他」是真类别合并，不算缺失桶
+    a = _wind("未登记"); a.iloc[0] += 100
+    assert not results_equal(a, _wind())                              # 命名类别差一个值仍判错
+    assert not results_equal(_wind(), _wind("未登记"))                # 期望含缺失桶、实际没有：仍判错
+    assert results_equal(_wind("未登记"), _wind("未登记"))

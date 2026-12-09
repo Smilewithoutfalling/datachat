@@ -32,6 +32,7 @@
      额外项（数值、口径说明）不参与，也不按"值的类型是不是 str"数个数
      （CSV 读回来的 '999.0' 是 str，数个数会把正确答案判错，见 t02）。
  17. 实际多了"总计/合计/All/Total"汇总行或列（crosstab margins=True）而期望没有 → 去掉再比。
+     规则 27（#246）：实际多了缺失值桶**行**（'未登记' / '未知' / NaN 标签……）而期望没有 → 同样去掉再比。
 阶段 3（新评测集的等价写法）：
  18. 时间索引的其他写法：期望索引是季度序号 1–4 时，实际 'Q1' / '2024Q1' / 季度 Period / '第一季度' 都可；
      期望是月份时间索引、实际是同一年的月份序号 1–12 → 按月份号对齐；
@@ -87,6 +88,10 @@ _FULL_DATE_RE = re.compile(r"^\d{4}[-/](?:1[0-2]|0?[1-9])[-/](?:0?[1-9]|[12]\d|3
 _CN_QUARTER_RE = re.compile(r"^(?:\d{4}\s*年?\s*)?第?\s*([一二三四1-4])\s*季度?$")
 _CN_NUM = {"一": 1, "二": 2, "三": 3, "四": 4}
 _MARGIN_LABELS = {"总计", "合计", "总和", "汇总", "all", "total", "sum"}
+# 规则 27（#246）：缺失值桶。实际把空值单列成一行而期望没有（value_counts 默认 dropna）→ 去掉再比。
+# 只认明确表示"没有登记"的写法；「其他」不在内（那是真实类别的合并）。
+_MISSING_LABELS = {"未登记", "未知", "缺失", "缺失值", "空", "空值", "(空)", "（空）", "无记录",
+                   "nan", "none", "null", "<na>", "nat"}
 
 
 from app.core.result import REFUSAL_PREFIX, is_refusal, refusal_from_answer  # noqa: F401  (re-export)
@@ -432,9 +437,10 @@ def _month_key(x):
 # 的现状：`Timestamp('2013-03-01 00:00:00')` 落盘会变成 `'2013-03-01'`，不补零点的话
 # rescore 与在线判分会不一致（同一份输出，在线判对、离线判错）。
 # 只认完整 Y-M-D：`'2024-06'` 这种年月不匹配 → 返回 None，否则"6 月"会等于"6 月 1 日"。
+# #246：小时后可带中文「时 / 点」（可再跟「N 分」）——'2016/2/8 2时' 与 '2016/2/8 2:00' 同一时刻（t02 现场）。
 _TIME_STR_RE = re.compile(
     r"^\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})"
-    r"(?:[ T](\d{1,2})(?::(\d{1,2}))?(?::(\d{1,2}))?)?\s*$")
+    r"(?:[ T]\s*(\d{1,2})(?::(\d{1,2}))?(?::(\d{1,2}))?(?:\s*[时点](?:\s*(\d{1,2})\s*分)?)?)?\s*$")
 
 
 def _time_key(x):
@@ -448,7 +454,7 @@ def _time_key(x):
         m = _TIME_STR_RE.match(x)
         if m:
             return (int(m.group(1)), int(m.group(2)), int(m.group(3)),
-                    int(m.group(4) or 0), int(m.group(5) or 0), int(m.group(6) or 0))
+                    int(m.group(4) or 0), int(m.group(5) or m.group(7) or 0), int(m.group(6) or 0))
     return None
 
 
@@ -541,15 +547,22 @@ def _is_margin(x) -> bool:
     return isinstance(x, str) and x.strip().lower() in _MARGIN_LABELS
 
 
+def _is_missing_bucket(x) -> bool:
+    x = _py(x)
+    if x is None or (isinstance(x, float) and x != x) or x is pd.NaT:
+        return True
+    return isinstance(x, str) and x.strip().lower() in _MISSING_LABELS
+
+
 def _drop_margins(a, e):
-    """规则 17：实际多出的汇总行/列（期望里没有）去掉。"""
+    """规则 17：实际多出的汇总行/列（期望里没有）去掉；规则 27：缺失值桶行同样去掉（只限行）。"""
     if not isinstance(a, (pd.Series, pd.DataFrame)) or not isinstance(e, (pd.Series, pd.DataFrame)):
         return a
     e_labels = {_label(x) for x in e.index}
     if isinstance(e, pd.DataFrame):
         e_labels |= {_label(c) for c in e.columns}
     out = a
-    rows = [x for x in out.index if _is_margin(x) and _label(x) not in e_labels]
+    rows = [x for x in out.index if (_is_margin(x) or _is_missing_bucket(x)) and _label(x) not in e_labels]
     if rows and len(rows) < len(out):
         out = out.drop(index=rows)
     if isinstance(out, pd.DataFrame):
