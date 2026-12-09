@@ -12430,7 +12430,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - 测：test_comparator 新增 6 条（参数化后计 8 次），共 74 条通过；canary / fingerprint / rescore_holdout 共 84 条通过。用 12-05 的 H1 三跑报告做新旧判分器对照：判对集合完全相同（这三跑没有这两种形态）。
 - 影响：judge 指纹变化，canary 基线需要按 #240 的流程断代（S 用新判分器重判六跑 → 改 judge_sha12）；202 与 H1 的历史报告需要 S 重判确认无翻转。
 
-## [275] 2026-12-09 judge 断代 v10 + canary；#246 真实对象回归 · commit <待提交>
+## [275] 2026-12-09 judge 断代 v10 + canary；#246 真实对象回归 · commit f303912（PR #248，CI 48243294628）
 
 - 回填 [274]：ffa7e26（PR #247，master push CI tests 48227082108）。
 - S 本机重判 #247 影响面：#241 批 H1 40×3 由 39/37/37 变为 40/39/39，只有 c03、t02 翻转；#235 批 H1 同样只有这两题翻转；202 闸门 197/202 与 canary 六跑都不变。
@@ -12438,3 +12438,10 @@ S 11-25 授权小问题自定，按此口径执行。
 - 断代：新 `baseline_v10.json`，`nightly_gate` 默认基线指向它；`baselines.json` 加 v10；canary `baseline.json` 的 judge_sha12 改为 656dbc60b1cb；README、LEDGER 注记 22、CHANGES C-026、CANARY.md 同步。
 - 新增 `tests/fixtures/issue246_failing_rounds.json`：S 12-09 提供的 c03 三轮、t02 r2/r3 的 expected_obj / actual_obj（H1 公开题），只摘判分要用的对象。配套 `tests/test_issue246_real_objects.py` 共 10 条。实测：新判分器 10 条全过；把 comparator 换回 78fc3af 版，5 条真实轮全部判错，能复现原失败。
 - 更正：12-09 S 报的「evalset_now 672b52a3a6b0」是题库指纹，没变；变的是 judge_sha12。
+
+## [276] 2026-12-09 收尾：HANDOVER 加 12-09 状态 · commit <待提交>（S 暂停开发，本条不再回填）
+
+- S 12-09 14:42 北京：不再投入时间，项目收尾。
+- 回填 [275] = f303912（PR #248，master push CI 48243294628）。#246 已关（评论 7542752506）。
+- HANDOVER §1 顶部加 12-09 收尾状态：锚点、最后读数、拒答口径、四个仍开的 issue 及原因、重启时从哪里读起。
+- 没做：#234 的 P14 顺带项（planner.length 分布）、phase7 A1 列画像、Release 附件上传。
