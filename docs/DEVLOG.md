@@ -12445,3 +12445,10 @@ S 11-25 授权小问题自定，按此口径执行。
 - 回填 [275] = f303912（PR #248，master push CI 48243294628）。#246 已关（评论 7542752506）。
 - HANDOVER §1 顶部加 12-09 收尾状态：锚点、最后读数、拒答口径、四个仍开的 issue 及原因、重启时从哪里读起。
 - 没做：#234 的 P14 顺带项（planner.length 分布）、phase7 A1 列画像、Release 附件上传。
+
+## [277] 2026-12-09 README 重写 + 新图标 · commit <待提交>（暂停期，本条不再回填）
+
+- S 12-09 15:37 北京：参照 Tencent/teamai-cli 的风格重写 README，并重新选一个应用图标。
+- README：结构改成居中 logo、徽章（tests / release / 平台 / Apache 2.0）、一句话定位、为什么用、快速开始（Releases 安装包）、折叠的「从源码运行」、产品概览表、了解更多、安全、贡献、License。删掉了旧版里已经不成立的内容：线程沙箱、Streamlit chat_app、`outputs/` 路径说明。
+- 图标：从蓝底三根柱子改成靛蓝到天蓝的渐变底，上面放白色对话气泡，气泡里是三根渐变柱。源文件 `docs/assets/datachat-logo.svg`，用 cairosvg 渲染出 `desktop/src-tauri/icons/` 里的五个文件（ico 含 16–256 七档），文件名不变，tauri.conf.json 不用改。
+- 没做：前端 favicon（`ui/web` 没有 public 目录，加的话会牵涉 CSP 和 dist 测试）、README 截图（e2e 视觉基线有遮罩块，不能直接用）。
