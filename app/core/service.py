@@ -287,6 +287,17 @@ def _run(em, res, tracker, dataset, question, *, agent, llm_config, chat_model, 
                        df=df, agent=agent, memory_mode=res.memory_mode, rewrite=res.rewrite,
                        max_attempts=max_attempts, exec_timeout=exec_timeout, tracker=tracker,
                        case_id=case_id)
+    # #241：缺外部参考值 / 时段覆盖不足，进模型之前确定性拒答；没命中时什么都不做
+    from app.core import coverage_guard
+    guard = coverage_guard.check(question, df, notes_text)
+    if guard.hits:
+        res.coverage_guard = list(guard.hits)
+    if guard.refusal:
+        res.answer = res.result = res.result_text = guard.refusal
+        res.executed = True
+        res.steps.append(Step("guard", content=guard.refusal))
+        yield em.answer(guard.refusal)
+        return
     if agent == "workflow":
         yield from _run_workflow(em, res, tracker, cfg, chat_model, df, schema, notes_text, question,
                       dataset, max_attempts, exec_timeout, mc.state_block, metrics_block, mc.followup,
@@ -295,6 +306,8 @@ def _run(em, res, tracker, dataset, question, *, agent, llm_config, chat_model, 
         yield from _run_react(em, res, tracker, cfg, chat_model, df, notes_text, question, dataset,
                    recursion_limit, exec_timeout, memory, thread_id, history, mc, metrics_block, pairs_block,
                    run_suffix=run_suffix)
+    if guard.disclose and res.answer and res.executed and refusal_from_answer(res.answer) is None:
+        res.answer = f"{res.answer.rstrip()}\n\n{guard.disclose}"
 
 
 def _memory_blocks(res, agent, question, dataset_notes, accepted_pairs):

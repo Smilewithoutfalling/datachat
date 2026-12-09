@@ -12329,7 +12329,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - 做法：只改 `desktop/src-tauri/tauri.conf.json` 的 version 0.1.3 → 0.1.4（与 #171、#182 相同）。合并后从 master 跑 release.yml（正式版，含 licenses 闸门），再跑 update-e2e（old=v0.1.3，new=v0.1.4，endpoint=default）。
 - 不跑内网回归：v0.1.3 以来 app/ 只改了诊断接口、exec_timeout 透传、会话导出，分析链路未动，默认超时仍 20 秒。P14 仍挂账，不进本版。
 
-## [265] 2026-12-07 H1 判分假阴两处：m04 金标准去索引、比较器规则 26 条件标签同义（#232）· commit d019439
+## [265] 2026-12-07 H1 判分假阴两处：m04 金标准去索引、比较器规则 26 条件标签同义（#232）· commit d019439（PR #233）
 
 - 回填：[264] = 5b55c9b（PR #231）。
 
@@ -12355,7 +12355,7 @@ S 11-25 授权小问题自定，按此口径执行。
 - 做法：`holdout/README.md` 新增一节：歧义题不标 `expect_refusal`，`ground_truth` 主流口径 + `alt` 其他口径（现有机制，`score_detail` 命中备选记 `alt:<层级>`），拒答判错；「结论说明了其他口径」暂不进判分。与应拒答的界线：数据里没有才拒答。出题规格同步（给 S 的本机文档）。
 - 不改代码，不改公开 40 题（其中没有歧义题）。S 盲测的 3 道歧义题由 S 本机改写 `alt` 后用 `app/eval/rescore.py` 重判，只报新分与翻转题号；旧读数照记并注明口径。
 
-## [268] 2026-12-07 rescore：负向题走 negative_verdict，未执行翻转不再静默（#237）· commit 8524f8a
+## [268] 2026-12-07 rescore：负向题走 negative_verdict，未执行翻转不再静默（#237）· commit 8524f8a（PR #238）
 
 - 回填 [267] = 2b87f0f（PR #236，CI tests 47735908563）。
 - 现场：S 内网 202 题四份报告（nightly_flint、eval_v8_wf_state run1–3）rescore 每份 −7、changed 却为空；7 道 `expect_kind=clarify`（neg_001–006、ord_029）反问、未执行、无 actual_obj，进不了 B40 拒答通道，在未执行分支被静默判错。同构于 B40。
@@ -12371,9 +12371,37 @@ S 11-25 授权小问题自定，按此口径执行。
 - 不做：canary 基线等 S 对 11-24 六跑原始报告 rescore 的读数，另提交（不用 #235 分支跑出来的三跑重立：那是另一份代码的输出，会把 code 变化混进锚点）。
 - 测：test_nightly_gate + test_tier_check 定向；全量交 CI。
 
-## [270] 2026-12-08 canary 基线按新 judge 重判（C-025 续）· commit <待提交>
+## [270] 2026-12-08 canary 基线按新 judge 重判（C-025 续）· commit b8e35da（PR #240，CI tests 47971319156）
 
 - 回填 [269] = 04dc4b5（PR #239，CI tests 47959871314）。
 - S 内网 12-08 用 master 04dc4b5 rescore 11-24 六跑原始报告：8/10/10/10/10/10，changed、skipped_no_obj、infra 全空。`docs/eval/canary/baseline.json` 只改 `judge_sha12` 289474f4d943 → 8f48f51bcbb7，加 `rescored_from`；passes、usage、code_sha12 不动。没用 #235 三跑 `--init`（不同代码的输出）。CANARY.md 新节、CHANGES C-025 补一行。
 - 顺带记账：S 用 baseline_v9 对 #235 的 202 闸门补正式判定 GREEN（197/202，配对净退步 −1，进步 mul_005），简报 S 本机 outputs\gate_pr235_v9_brief.md。#235 仍不合（m12 0/3、新陷阱 0/15）。
 - 测：test_canary 定向；全量交 CI。
+
+## [266] 2026-12-07 拒答规则补两类：时间覆盖不符、缺外部参考值（#234）· commit <随 #241 同批>
+
+- 回填 [268] = 8524f8a（PR #238，CI tests 47769181442）。本条序号早于 [267][268]，因 rebase 落在其后。
+
+- 回填：[265] = d019439（PR #233）。
+
+- 来由：H1 两套基线（GLM-5.3、内网 Qwen3.5，code_sha12 c0179bf3c653）真失败集中在拒答陷阱。公开 m12 两模型都 0/3：「过去一年平均入住率」拿未来可订日历算出 30.88%；盲测（S 只报形态）另有「年份覆盖不全照算」「要一个题面和数据都没给的阈值时自己设」。原拒答规则只管「表里没有这个字段 / 指标不能按通行定义算」，字段在、但数据撑不起结论的情形没写。
+- 做法：`app/core/result.REFUSAL_COVERAGE_RULE` 一句话，react system、planner `REFUSAL_RULE`（A 类，措辞「数据不足以回答」）、codegen、reviewer 四处共用：① 题面限定的时间范围数据里没有、只覆盖一部分，或数据记的是另一种事实（计划/预订/可订 ≠ 实际发生）→ 拒答，原因写实际覆盖范围，不拿相邻时段或残缺年份顶替；② 需要题面和数据都没给的外部参考值（标准限值、阈值、汇率、目标值）→ 拒答，不自设；题面给了或数据字典写了的照用。示例刻意不用 m12 原话。
+- 不做：口径歧义（盲测 0/3）与 11-13 的产品规则「选主流口径算、结论里说明」正面冲突，等 S 在 #234 定。不加题面词表；comparator / negative.py 不动。
+- 哈希：`tests/test_memory_p8.py` 重立全部 7 个（off react_single d74d988dfa93cd02 → d0bc378ddbfc29e9 等，旧值写在注释里）；「off 与 state 单轮逐字节相同」仍成立。code_sha12 跟着变。
+- 测试：`test_metrics.py::test_refusal_coverage_rule_in_all_four_prompts`（react 位置、四处同一句、示例不含 m12 原话）；本机 metrics / fixbatch1 / memory_p8 58 passed，canary / clarify_spec / core_analyze / fingerprint / negative / react_loop / refusal_leak / workflow 三件 214 passed；全量交 CI。
+- P14：12-03 挂账纪律要求与本批同批。P14 没有待合的代码（[188] 已接住文字当代码，`docs/p14-hold` 是已合入 #212 的文档分支），本批的内网闸门顺带看 mul_013 与 `assess --diff` 的 `planner.length` 分布。
+- 合并前置（外部依赖）：S 内网 202 题闸门（非拒答题净退步 ≤ 0、负向题不降）+ H1 公开 40 ×3（m12 ≥ 2/3）+ 盲测与新陷阱读数。读数回来前不合并。
+- 盲测污染：①② 参考了盲测失败的形态，合并后那两题对这两类不再是独立读数，请 S 另出 3–5 道同类新陷阱验证。
+
+## [271] 2026-12-08 拒答：codegen 前确定性拦截（#241）· commit <待提交>
+
+- 来由：#235（[266]，四处 prompt 一句拒答规则）新陷阱 0/15、m12 0/3，算而不拒；202 主线对 v9 GREEN（197/202，配对净退步 −1），主线应拒答 13/13。S 12-08 裁定：缺外部参考值硬拒答；时段覆盖不足看题面承诺——撑不起就拒，没承诺就照算并披露覆盖范围；要求代码层确定性拦截，prompt 降为兜底。本 PR 基于 #235 分支，合并后 #235 关。
+- 做法：新 `app/core/coverage_guard.py`（纯函数，不调模型），`service._run` 在进 workflow / react 之前调用：
+  - ① 时段：题面点名的日历时段（某年、某年某月、某季度、上/下半年）算完整承诺；滚动窗口只有「年」级（过去一年 / 近一年）算承诺，按数据最晚日期倒推期望天数；「最近 N 个月 / 天」不拒只披露。覆盖按跨度算（不按有记录的天数，订单表本来不是天天有单）。覆盖 < 0.70 且有承诺 → 拒答，原因写时间列与实际范围；0.70–0.90 照算，结论末尾补一行覆盖说明。多表时任一日期列撑得起就放行，题面点名了表或列只看那几列。开区间（「以来」「之后」）与自定义日期区间不判。
+  - ② 参考值：推荐摄入量 / 标准限值 / 阈值 / 达标线 / 目标值 / 汇率等词 + 占比 / 达到 / 超过等关系词，且题面没有非年份数字、列名与字段说明里也没有该词 → 拒答「需要提供该参考值」。
+  - 命中拒答：`answer = result = "无法回答：…"`、`executed=True`，不进模型；`AnalysisResult.coverage_guard` 与报告行 `coverage_guard` 记命中项（只记录，不判分）。没命中时什么都不做。
+- 阈值取 S 建议 70–80% 的下沿：202 题里 emp_007 / emp_018「2024 年离职了多少人」离职日期到 2024-09-29，覆盖 74.6%，金标准是照算。
+- 离线扫描（不调模型）：202 题逐轮过一遍，零拒答，5 题次只加披露（emp_007、emp_018、mem_006 第 1/8 轮、mem_007 第 3 轮）；H1 公开 40 题只拦 m12（题面「这些房源」点名了房源表，该表只有一次抓取日期）——这是点名表规则的副产品，不是对「可订 ≠ 入住」的判定，不算稳。
+- 测试：新 `tests/test_coverage_guard.py` 21 条（两类各正反例、开区间、裸数字、多表、字典有值、标准差不算标准）；本机 core_analyze / workflow / react_loop / memory_p8 / fingerprint / negative / refusal / metrics / clarify_spec 226 passed，assess_snapshot / eval_runner / report / server / snapshots 等 216 passed；全量交 CI。
+- 行为变化（CI 47973694116 抓到）：点名时段整段落在数据之外（覆盖 0）现在也在进模型前拒答。`test_rewrite_relative_month_uses_local_today` 里样例数据只到 2024 年，改写出「2026 年 10 月」→ 拒答，断言改为「拒答原因里的时段来自改写后的问题」（仍证明改写结果传到了后续环节）。
+- 合并前置（S 本机）：#241 验收 3–6（202 闸门对 v9、H1 公开 40×3 的 m12、另出新陷阱、canary）。读数回来前不合。
