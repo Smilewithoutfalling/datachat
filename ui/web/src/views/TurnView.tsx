@@ -157,7 +157,7 @@ export function TurnView({ turn, chartSrc, messageId, agent, ...act }: {
     <div className="acard turn" data-status={turn.status}>
       <div className="acard-head">
         <span className="avatar"><IconSpark size={13} /></span>
-        <span className="acard-name">datachat</span>
+        <span className="acard-name">DataChat</span>
         <span className={`badge ${badge.cls}`} data-testid="turn-badge">{badge.icon}{badge.text}</span>
         {/* 阶段 6.5：这一轮用的连接和模型。只放 title（悬停可见）和「查看过程」里，不改卡头宽度（视觉基线 25 屏不动） */}
         <span className="acard-time" title={meta ? `连接：${meta.connection_name} · 模型：${meta.model}` : undefined}>

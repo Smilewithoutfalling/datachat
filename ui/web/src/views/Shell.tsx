@@ -244,7 +244,7 @@ export function Shell({ c, initialKey, desktop = inDesktopShell() }: { c: Client
     <aside className="sidebar g-side" aria-label="侧栏">
       <div className="brand">
         <span className="brand-logo"><IconSpark size={16} /></span>
-        <div className="brand-name">datachat</div>
+        <div className="brand-name">DataChat</div>
         <button type="button" className="icon collapse-btn" aria-label="收起侧栏" onClick={() => (setCollapsed(true), setRailOpen(false))}>
           <IconSidebar />
         </button>

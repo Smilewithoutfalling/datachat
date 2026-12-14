@@ -262,7 +262,7 @@ def create_app(home: str | None = None, token: str | None = None, *, chat_model_
         db.commit()
     conns.migrate_legacy(Session)     # 阶段 6.5 §4：旧设置 → 连接，只跑一次
 
-    app = FastAPI(title="datachat", version="0.4")
+    app = FastAPI(title="DataChat", version="0.4")
     cancels: dict[str, threading.Event] = {}     # 正在分析的助手消息 id → 取消信号（只在本进程内有意义）
     app.state.token, app.state.home = token, home
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])

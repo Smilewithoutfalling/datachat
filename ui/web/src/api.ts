@@ -6,7 +6,7 @@ export class Unauthorized extends Error {
   }
 }
 
-export const NETWORK_MSG = "连不上 datachat 本地服务。确认它还在运行，再试一次。";
+export const NETWORK_MSG = "连不上 DataChat 本地服务。确认它还在运行，再试一次。";
 export class NetworkError extends TypeError {
   constructor() {
     super(NETWORK_MSG);

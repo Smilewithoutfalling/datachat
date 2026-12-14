@@ -26,7 +26,7 @@ test("提问发不出去：显示中文报错，问题放回输入框", async ()
   const box = (await screen.findByLabelText("提问")) as HTMLTextAreaElement;
   fireEvent.change(box, { target: { value: "各城市销量" } });
   fireEvent.keyDown(box, { key: "Enter" });
-  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("连不上 datachat 本地服务"));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("连不上 DataChat 本地服务"));
   expect(box.value).toBe("各城市销量");
   expect(screen.queryByText(/Failed to fetch/)).toBeNull();
 });
