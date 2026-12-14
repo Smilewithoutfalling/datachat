@@ -12459,3 +12459,4 @@ S 11-25 授权小问题自定，按此口径执行。
 - 安装包、开始菜单和 productName 本来就是 DataChat。这次把界面里四处小写 datachat 改成 DataChat：`index.html` 的 title（也就是窗口标题）、侧栏 `brand-name`、回答卡署名 `acard-name`、断线提示 `NETWORK_MSG`（errstate 测试一起改）。FastAPI 的 title 也一起改了。
 - 不改：identifier `com.smilewithoutfalling.datachat`、数据目录 `%LOCALAPPDATA%\datachat`、sidecar 的 `datachat` 目录、Cargo 包名。改了的话，已安装的用户升级后会找不到旧数据和凭据，自动更新的身份也会断。
 - 判定变更：f4-visual 截图里出现署名的那几屏预期会变，基线换成 CI 跑出来的 actual 图，见下一次提交。
+- 基线：PR #251 首跑（tests run 49206087801）只红 f4-visual 08、11 两屏，59 条通过。两屏的 diff 框分别在 (331,162)–(481,182) 和 (331,94)–(468,114)，只是回答卡署名那一行。按 HANDOVER §6，用该 run 的 `playwright-results` 工件里的 actual 图覆盖 `08-running-fake-linux.png`、`11-marks-card-fake-linux.png`。24、25 两张窄屏截图没变。
