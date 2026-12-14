@@ -12460,3 +12460,8 @@ S 11-25 授权小问题自定，按此口径执行。
 - 不改：identifier `com.smilewithoutfalling.datachat`、数据目录 `%LOCALAPPDATA%\datachat`、sidecar 的 `datachat` 目录、Cargo 包名。改了的话，已安装的用户升级后会找不到旧数据和凭据，自动更新的身份也会断。
 - 判定变更：f4-visual 截图里出现署名的那几屏预期会变，基线换成 CI 跑出来的 actual 图，见下一次提交。
 - 基线：PR #251 首跑（tests run 49206087801）只红 f4-visual 08、11 两屏，59 条通过。两屏的 diff 框分别在 (331,162)–(481,182) 和 (331,94)–(468,114)，只是回答卡署名那一行。按 HANDOVER §6，用该 run 的 `playwright-results` 工件里的 actual 图覆盖 `08-running-fake-linux.png`、`11-marks-card-fake-linux.png`。24、25 两张窄屏截图没变。
+
+## [279] 2026-12-14 发版 0.1.5 · commit <待提交>（暂停期，本条不再回填）
+
+- S 12-14 13:38 北京：「现在发」。v0.1.4 之后 master 合入的改动：#249（文档）、#250（README 重写和新应用图标）、#251（界面品牌名统一为 DataChat）。
+- 做法和 [262] 一样：只把 `desktop/src-tauri/tauri.conf.json` 的 version 从 0.1.4 改成 0.1.5。合并后从 master 跑 release.yml（正式版，带 licenses 闸门），再跑 update-e2e（old=v0.1.4，new=v0.1.5，endpoint=default）。
