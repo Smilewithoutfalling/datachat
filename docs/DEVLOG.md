@@ -12452,3 +12452,10 @@ S 11-25 授权小问题自定，按此口径执行。
 - README：结构改成居中 logo、徽章（tests / release / 平台 / Apache 2.0）、一句话定位、为什么用、快速开始（Releases 安装包）、折叠的「从源码运行」、产品概览表、了解更多、安全、贡献、License。删掉了旧版里已经不成立的内容：线程沙箱、Streamlit chat_app、`outputs/` 路径说明。
 - 图标：从蓝底三根柱子改成靛蓝到天蓝的渐变底，上面放白色对话气泡，气泡里是三根渐变柱。源文件 `docs/assets/datachat-logo.svg`，用 cairosvg 渲染出 `desktop/src-tauri/icons/` 里的五个文件（ico 含 16–256 七档），文件名不变，tauri.conf.json 不用改。
 - 没做：前端 favicon（`ui/web` 没有 public 目录，加的话会牵涉 CSP 和 dist 测试）、README 截图（e2e 视觉基线有遮罩块，不能直接用）。
+
+## [278] 2026-12-14 界面品牌名统一为 DataChat · commit <待提交>（暂停期，本条不再回填）
+
+- S 12-14 11:14 北京：软件名字改成 DataChat。
+- 安装包、开始菜单和 productName 本来就是 DataChat。这次把界面里四处小写 datachat 改成 DataChat：`index.html` 的 title（也就是窗口标题）、侧栏 `brand-name`、回答卡署名 `acard-name`、断线提示 `NETWORK_MSG`（errstate 测试一起改）。FastAPI 的 title 也一起改了。
+- 不改：identifier `com.smilewithoutfalling.datachat`、数据目录 `%LOCALAPPDATA%\datachat`、sidecar 的 `datachat` 目录、Cargo 包名。改了的话，已安装的用户升级后会找不到旧数据和凭据，自动更新的身份也会断。
+- 判定变更：f4-visual 截图里出现署名的那几屏预期会变，基线换成 CI 跑出来的 actual 图，见下一次提交。
